@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -91,14 +92,16 @@ import com.example.ui.theme.KalamJarvisTheme
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.JarvisViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // CRITICAL: Configure App Check with launch intent before any UI or Firebase calls
+        // STEP 1: Configure App Check with launch intent before any UI or Firebase calls
         configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
@@ -123,15 +126,49 @@ enum class JarvisTab(val titleRes: Int, val icon: ImageVector, val tag: String) 
 
 @Composable
 fun JarvisRootApp() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
 
-    DisposableEffect(Unit) {
+    // Safely resolve FirebaseAuth so missing or uninitialized FirebaseApp on external builds never crashes startup
+    val firebaseAuth: FirebaseAuth? = remember(context) {
+        try {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                FirebaseApp.initializeApp(context)
+            }
+            if (FirebaseApp.getApps(context).isNotEmpty()) {
+                Firebase.auth
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.e("JarvisRootApp", "Firebase initialization unavailable", e)
+            null
+        }
+    }
+
+    var currentUser by remember {
+        mutableStateOf<FirebaseUser?>(
+            try {
+                firebaseAuth?.currentUser
+            } catch (_: Exception) {
+                null
+            }
+        )
+    }
+
+    DisposableEffect(firebaseAuth) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
-        Firebase.auth.addAuthStateListener(listener)
+        try {
+            firebaseAuth?.addAuthStateListener(listener)
+        } catch (e: Exception) {
+            Log.e("JarvisRootApp", "Failed to attach AuthStateListener", e)
+        }
         onDispose {
-            Firebase.auth.removeAuthStateListener(listener)
+            try {
+                firebaseAuth?.removeAuthStateListener(listener)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -139,7 +176,11 @@ fun JarvisRootApp() {
     if (user == null) {
         AuthScreen(
             onAuthSuccess = {
-                currentUser = Firebase.auth.currentUser
+                currentUser = try {
+                    firebaseAuth?.currentUser
+                } catch (_: Exception) {
+                    null
+                }
             }
         )
     } else {

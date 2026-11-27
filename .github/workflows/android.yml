@@ -35,7 +35,7 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Prepare Keystore, Secrets & Firebase Resources
+      - name: Prepare Keystore, Secrets & Firebase Configuration
         run: |
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
@@ -62,7 +62,6 @@ jobs:
             sed -i "s|^ELEVENLABS_VOICE_ID=.*|ELEVENLABS_VOICE_ID=${{ secrets.ELEVENLABS_VOICE_ID }}|" .env
           fi
 
-          # Ensure default_web_client_id and firebase_applet_config.xml exist even if google-services.json is excluded in GitHub
           if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
             cat << 'EOF' > app/src/main/res/values/firebase_applet_config.xml
           <?xml version="1.0" encoding="utf-8"?>
@@ -73,12 +72,56 @@ jobs:
           EOF
           fi
 
+          # Ensure app/google-services.json exists in GitHub CI builds so FirebaseInitProvider initializes FirebaseApp at launch
           if [ ! -f app/google-services.json ]; then
-            cat << 'EOF' > app/src/main/res/values/ci_fallback_google_services.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="default_web_client_id" translatable="false">689671083434-a4916e5gbrjfulet1io0md1a42tbm3qg.apps.googleusercontent.com</string>
-          </resources>
+            cat << 'EOF' > app/google-services.json
+          {
+            "project_info": {
+              "project_number": "689671083434",
+              "project_id": "gen-lang-client-0441518364",
+              "storage_bucket": "gen-lang-client-0441518364.firebasestorage.app"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:689671083434:android:45a4cfb9ff8e55461007d3",
+                  "android_client_info": {
+                    "package_name": "com.aistudio.kalamjarvis.xjrvpq"
+                  }
+                },
+                "oauth_client": [
+                  {
+                    "client_id": "689671083434-vt6sv1722ngu62jsbcr61qqnh87905s7.apps.googleusercontent.com",
+                    "client_type": 1,
+                    "android_info": {
+                      "package_name": "com.aistudio.kalamjarvis.xjrvpq",
+                      "certificate_hash": "f515a80b1dfd55f15ffb7bf0845fb7950927d506"
+                    }
+                  },
+                  {
+                    "client_id": "689671083434-a4916e5gbrjfulet1io0md1a42tbm3qg.apps.googleusercontent.com",
+                    "client_type": 3
+                  }
+                ],
+                "api_key": [
+                  {
+                    "current_key": "AIzaSyBe6r8ck1gUhRf8Zhge-B19YxKNppJMLeU"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": [
+                      {
+                        "client_id": "689671083434-a4916e5gbrjfulet1io0md1a42tbm3qg.apps.googleusercontent.com",
+                        "client_type": 3
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
           EOF
           fi
 
