@@ -37,14 +37,12 @@ jobs:
 
       - name: Prepare Keystore, Secrets & Firebase Configuration
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore -alias androiddebugkey \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass android -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f debug.keystore.base64 ]; then
+            cat << 'EOF' > debug.keystore.base64
+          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
+          EOF
           fi
+          tr -d ' \n\r' < debug.keystore.base64 | base64 -d > debug.keystore
 
           if [ ! -f .env ]; then
             if [ -f .env.example ]; then
@@ -72,7 +70,7 @@ jobs:
           EOF
           fi
 
-          # Ensure app/google-services.json exists in GitHub CI builds so FirebaseInitProvider initializes FirebaseApp at launch
+          # Ensure app/google-services.json exists in GitHub CI builds so FirebaseInitProvider and Google Sign-In OAuth work out-of-the-box
           if [ ! -f app/google-services.json ]; then
             cat << 'EOF' > app/google-services.json
           {
