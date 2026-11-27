@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+             data.assistantName is string && data.assistantName.size() >= 1 && data.assistantName.size() <= 60 &&
+             data.languageCode is string && (data.languageCode == 'EN' || data.languageCode == 'TA' || data.languageCode == 'BOTH') &&
+             data.aiMode is string && (data.aiMode == 'ONLINE' || data.aiMode == 'OFFLINE') &&
+             data.voiceEnabled is bool &&
+             data.wakeWordEnabled is bool &&
+             data.speechRate is int && data.speechRate >= 50 && data.speechRate <= 200 &&
+             data.speechPitch is int && data.speechPitch >= 50 && data.speechPitch <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid &&
+             data.sender is string && (data.sender == 'USER' || data.sender == 'JARVIS' || data.sender == 'SYSTEM') &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 8000 &&
+             data.language is string && (data.language == 'EN' || data.language == 'TA') &&
+             data.commandType is string && data.commandType.size() >= 1 && data.commandType.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidJarvisReminder(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.scheduledTimeText is string && data.scheduledTimeText.size() >= 1 && data.scheduledTimeText.size() <= 100 &&
+             data.completed is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'ownerName', 'assistantName', 'languageCode',
+                         'aiMode', 'voiceEnabled', 'wakeWordEnabled',
+                         'speechRate', 'speechPitch', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'ownerName', 'assistantName', 'languageCode',
+                         'aiMode', 'voiceEnabled', 'wakeWordEnabled',
+                         'speechRate', 'speechPitch', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'ownerName', 'assistantName', 'languageCode',
+                         'aiMode', 'voiceEnabled', 'wakeWordEnabled',
+                         'speechRate', 'speechPitch', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'sender', 'text', 'language', 'commandType', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'sender', 'text', 'language', 'commandType', 'createdAt'
+                         ]) &&
+                         isValidChatMessage(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         isValidChatMessage(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().sender == existing().sender &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['text']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(reminderId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'scheduledTimeText', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'scheduledTimeText', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidJarvisReminder(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(reminderId) &&
+                         isValidJarvisReminder(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'scheduledTimeText', 'completed', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(reminderId);
+      }
+    }
+  }
+}

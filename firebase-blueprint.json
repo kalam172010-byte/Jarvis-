@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Stores user profile and JARVIS assistant preferences for Kalam.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The authenticated user UID matching request.auth.uid."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Owner display name, e.g. KALAM."
+        },
+        "assistantName": {
+          "type": "string",
+          "description": "Assistant display name, e.g. JARVIS."
+        },
+        "languageCode": {
+          "type": "string",
+          "enum": ["EN", "TA", "BOTH"],
+          "description": "Preferred language mode: English (EN), Tamil (TA), or Bilingual (BOTH)."
+        },
+        "aiMode": {
+          "type": "string",
+          "enum": ["ONLINE", "OFFLINE"],
+          "description": "Active operating mode for JARVIS."
+        },
+        "voiceEnabled": {
+          "type": "boolean",
+          "description": "Whether Text-to-Speech voice responses are enabled."
+        },
+        "wakeWordEnabled": {
+          "type": "boolean",
+          "description": "Whether Hey Jarvis wake-word monitoring is active."
+        },
+        "speechRate": {
+          "type": "number",
+          "description": "TTS speech rate multiplier (50 to 200 representing 0.5x to 2.0x)."
+        },
+        "speechPitch": {
+          "type": "number",
+          "description": "TTS speech pitch multiplier (50 to 200 representing 0.5x to 2.0x)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "ownerName",
+        "assistantName",
+        "languageCode",
+        "aiMode",
+        "voiceEnabled",
+        "wakeWordEnabled",
+        "speechRate",
+        "speechPitch",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Stores a single conversation message between Kalam and JARVIS.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The authenticated user UID."
+        },
+        "sender": {
+          "type": "string",
+          "enum": ["USER", "JARVIS", "SYSTEM"],
+          "description": "Who sent the message."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text content in English or Tamil."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["EN", "TA"],
+          "description": "Language of the message."
+        },
+        "commandType": {
+          "type": "string",
+          "description": "Action tag executed with this message (e.g. NONE, FLASHLIGHT, BATTERY, ALARM, REMINDER, CALL, OPEN_APP, WEBSITE, DEVICE_INFO, NOTIFICATIONS, WAKE_WORD)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "sender",
+        "text",
+        "language",
+        "commandType",
+        "createdAt"
+      ]
+    },
+    "JarvisReminder": {
+      "title": "JarvisReminder",
+      "description": "Stores a scheduled reminder or alarm created via JARVIS voice or chat commands.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The authenticated user UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Reminder title or task description."
+        },
+        "scheduledTimeText": {
+          "type": "string",
+          "description": "Formatted time or schedule description."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the reminder has been completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "scheduledTimeText",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile and JARVIS configuration document."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "User-scoped conversation history messages with JARVIS."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": "JarvisReminder",
+      "description": "User-scoped reminders and alarms set by JARVIS."
+    }
+  }
+}

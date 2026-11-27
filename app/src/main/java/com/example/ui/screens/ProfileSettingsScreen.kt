@@ -1,0 +1,489 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SettingsSuggest
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.UserProfile
+import com.example.ui.components.GlassmorphicHudCard
+import com.example.ui.theme.JarvisAmberGold
+import com.example.ui.theme.JarvisArcBlue
+import com.example.ui.theme.JarvisBlack
+import com.example.ui.theme.JarvisCrimsonAlert
+import com.example.ui.theme.JarvisEmeraldOnline
+import com.example.ui.theme.JarvisGlassBorder
+import com.example.ui.theme.JarvisGlassSurface
+import com.example.ui.theme.JarvisNeonCyan
+import com.example.ui.theme.JarvisTextPrimary
+import com.example.ui.theme.JarvisTextSecondary
+import kotlin.math.roundToLong
+
+@Composable
+fun ProfileSettingsScreen(
+    profile: UserProfile,
+    userEmail: String?,
+    onSaveProfile: (
+        ownerName: String,
+        assistantName: String,
+        languageCode: String,
+        aiMode: String,
+        voiceEnabled: Boolean,
+        wakeWordEnabled: Boolean,
+        speechRate: Long,
+        speechPitch: Long
+    ) -> Unit,
+    onTestVoice: (text: String, lang: String) -> Unit,
+    onSignOut: () -> Unit,
+    onNavigateBackToHud: () -> Unit
+) {
+    BackHandler {
+        onNavigateBackToHud()
+    }
+
+    var ownerName by remember(profile.ownerName) { mutableStateOf(profile.ownerName) }
+    var assistantName by remember(profile.assistantName) { mutableStateOf(profile.assistantName) }
+    var languageCode by remember(profile.languageCode) { mutableStateOf(profile.languageCode) }
+    var aiMode by remember(profile.aiMode) { mutableStateOf(profile.aiMode) }
+    var voiceEnabled by remember(profile.voiceEnabled) { mutableStateOf(profile.voiceEnabled) }
+    var wakeWordEnabled by remember(profile.wakeWordEnabled) { mutableStateOf(profile.wakeWordEnabled) }
+    var speechRate by remember(profile.speechRate) { mutableFloatStateOf(profile.speechRate.toFloat()) }
+    var speechPitch by remember(profile.speechPitch) { mutableFloatStateOf(profile.speechPitch.toFloat()) }
+
+    LaunchedEffect(profile) {
+        ownerName = profile.ownerName
+        assistantName = profile.assistantName
+        languageCode = profile.languageCode
+        aiMode = profile.aiMode
+        voiceEnabled = profile.voiceEnabled
+        wakeWordEnabled = profile.wakeWordEnabled
+        speechRate = profile.speechRate.toFloat()
+        speechPitch = profile.speechPitch.toFloat()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "J.A.R.V.I.S. CORE PROTOCOLS",
+            style = MaterialTheme.typography.headlineMedium,
+            color = JarvisNeonCyan
+        )
+        Text(
+            text = "Customize AI Personality, Voice Synthesis, Language & Operating Mode",
+            style = MaterialTheme.typography.labelSmall,
+            color = JarvisTextSecondary
+        )
+
+        // 1. Identity & Personality Configuration
+        GlassmorphicHudCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorderColor = JarvisNeonCyan
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    tint = JarvisNeonCyan,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "OWNER & AI IDENTITY",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = JarvisNeonCyan
+                )
+            }
+
+            if (!userEmail.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Authenticated Google Account: $userEmail",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = JarvisEmeraldOnline
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = ownerName,
+                    onValueChange = { ownerName = it },
+                    label = { Text("Owner Name") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = JarvisNeonCyan,
+                        unfocusedBorderColor = JarvisGlassBorder,
+                        focusedTextColor = JarvisTextPrimary,
+                        unfocusedTextColor = JarvisTextPrimary
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_owner_name_input")
+                )
+
+                OutlinedTextField(
+                    value = assistantName,
+                    onValueChange = { assistantName = it },
+                    label = { Text("Assistant Name") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = JarvisNeonCyan,
+                        unfocusedBorderColor = JarvisGlassBorder,
+                        focusedTextColor = JarvisTextPrimary,
+                        unfocusedTextColor = JarvisTextPrimary
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_assistant_name_input")
+                )
+            }
+        }
+
+        // 2. Language Selector (English / Tamil / Bilingual) & Online/Offline AI Mode
+        GlassmorphicHudCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorderColor = JarvisArcBlue
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Language,
+                    contentDescription = null,
+                    tint = JarvisArcBlue,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "LANGUAGE & NEURAL MODE",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = JarvisArcBlue
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = "ACTIVE LANGUAGE PROTOCOL",
+                style = MaterialTheme.typography.labelSmall,
+                color = JarvisTextSecondary
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "EN" to "English Only",
+                    "TA" to "தமிழ் (Tamil)",
+                    "BOTH" to "Bilingual (EN + தமிழ்)"
+                ).forEach { (code, label) ->
+                    val selected = languageCode == code
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) JarvisNeonCyan else JarvisGlassSurface)
+                            .border(1.dp, JarvisNeonCyan, RoundedCornerShape(12.dp))
+                            .clickable { languageCode = code }
+                            .padding(vertical = 10.dp, horizontal = 6.dp)
+                            .testTag("settings_lang_$code")
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) JarvisBlack else JarvisTextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "OPERATING ENGINE MODE",
+                style = MaterialTheme.typography.labelSmall,
+                color = JarvisTextSecondary
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(
+                    "ONLINE" to "ONLINE (Gemini AI + Controls)",
+                    "OFFLINE" to "OFFLINE (Local Command Mode)"
+                ).forEach { (mode, title) ->
+                    val selected = aiMode == mode
+                    val activeAccent = if (mode == "ONLINE") JarvisEmeraldOnline else JarvisAmberGold
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) activeAccent.copy(alpha = 0.22f) else JarvisGlassSurface)
+                            .border(1.5.dp, if (selected) activeAccent else JarvisGlassBorder, RoundedCornerShape(12.dp))
+                            .clickable { aiMode = mode }
+                            .padding(vertical = 12.dp, horizontal = 8.dp)
+                            .testTag("settings_mode_$mode")
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) activeAccent else JarvisTextSecondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Voice Settings & Wake-Word Configuration
+        GlassmorphicHudCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorderColor = JarvisNeonCyan
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.RecordVoiceOver,
+                    contentDescription = null,
+                    tint = JarvisNeonCyan,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "VOICE SYNTHESIS & WAKE-WORD",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = JarvisNeonCyan
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Natural Voice Responses (TTS)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = JarvisTextPrimary
+                    )
+                    Text(
+                        text = "Speak JARVIS replies aloud in English and Tamil",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = JarvisTextSecondary
+                    )
+                }
+                Switch(
+                    checked = voiceEnabled,
+                    onCheckedChange = { voiceEnabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = JarvisBlack,
+                        checkedTrackColor = JarvisNeonCyan
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Wake-Word Protocol: \"Hey Jarvis\"",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = JarvisTextPrimary
+                    )
+                    Text(
+                        text = "Respond: \"Yes Kalam, I'm listening. How can I help you?\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = JarvisTextSecondary
+                    )
+                }
+                Switch(
+                    checked = wakeWordEnabled,
+                    onCheckedChange = { wakeWordEnabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = JarvisBlack,
+                        checkedTrackColor = JarvisEmeraldOnline
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "Speech Rate: ${speechRate.roundToLong()}% (${String.format("%.2fx", speechRate / 100f)})",
+                style = MaterialTheme.typography.labelLarge,
+                color = JarvisNeonCyan
+            )
+            Slider(
+                value = speechRate,
+                onValueChange = { speechRate = it },
+                valueRange = 50f..200f,
+                colors = SliderDefaults.colors(
+                    thumbColor = JarvisNeonCyan,
+                    activeTrackColor = JarvisNeonCyan
+                )
+            )
+
+            Text(
+                text = "Voice Pitch: ${speechPitch.roundToLong()}% (${String.format("%.2fx", speechPitch / 100f)})",
+                style = MaterialTheme.typography.labelLarge,
+                color = JarvisArcBlue
+            )
+            Slider(
+                value = speechPitch,
+                onValueChange = { speechPitch = it },
+                valueRange = 50f..200f,
+                colors = SliderDefaults.colors(
+                    thumbColor = JarvisArcBlue,
+                    activeTrackColor = JarvisArcBlue
+                )
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        onTestVoice("Yes Kalam, I'm listening. How can I help you?", "EN")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = JarvisNeonCyan)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("TEST EN VOICE", color = JarvisNeonCyan)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        onTestVoice("வணக்கம் கலாம், நான் ஜார்விஸ் பேசுகிறேன். உங்களுக்கு எப்படி உதவ முடியும்?", "TA")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = JarvisArcBlue)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("TEST தமிழ்", color = JarvisArcBlue)
+                }
+            }
+        }
+
+        // Save & Sign Out Buttons
+        Button(
+            onClick = {
+                onSaveProfile(
+                    ownerName,
+                    assistantName,
+                    languageCode,
+                    aiMode,
+                    voiceEnabled,
+                    wakeWordEnabled,
+                    speechRate.roundToLong(),
+                    speechPitch.roundToLong()
+                )
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = JarvisNeonCyan,
+                contentColor = JarvisBlack
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("save_profile_settings_button")
+        ) {
+            Icon(Icons.Default.Save, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "SAVE JARVIS CONFIGURATION",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        OutlinedButton(
+            onClick = onSignOut,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("sign_out_button")
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Logout,
+                contentDescription = "Sign Out",
+                tint = JarvisCrimsonAlert
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "DISCONNECT GOOGLE SESSION",
+                style = MaterialTheme.typography.titleMedium,
+                color = JarvisCrimsonAlert
+            )
+        }
+    }
+}

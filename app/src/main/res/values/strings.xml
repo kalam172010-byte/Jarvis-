@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Kalam Jarvis AI</string>
+    <string name="welcome_kalam">Hello Kalam</string>
+    <string name="status_online">ONLINE</string>
+    <string name="status_offline">OFFLINE</string>
+    <string name="jarvis_system_title">J.A.R.V.I.S. NEURAL CORE</string>
+    <string name="wake_word_prompt">Say \"Hey Jarvis\" or tap the Core to speak</string>
+    <string name="wake_word_greeting">Yes Kalam, I\'m listening. How can I help you?</string>
+    <string name="wake_word_greeting_ta">ஆம் கலாம், நான் கேட்டுக்கொண்டிருக்கிறேன். உங்களுக்கு எப்படி உதவ முடியும்?</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="auth_subtitle">Authenticate Stark-Level Security Protocol to initialize KALAM JARVIS AI</string>
+    <string name="chat_input_hint">Command JARVIS in English or தமிழ்...</string>
+    <string name="tab_hud">HUD Core</string>
+    <string name="tab_chat">Comms Log</string>
+    <string name="tab_systems">Android Ctrl</string>
+    <string name="tab_profile">Protocols</string>
+</resources>
