@@ -457,24 +457,14 @@ class JarvisViewModel(
     }
 
     private fun buildOfflineFallbackResponse(lower: String, lang: String): String {
-        val nowTime = SimpleDateFormat("hh:mm a, EEEE, dd MMM yyyy", Locale.getDefault()).format(Date())
-        return when {
-            lower.contains("time") || lower.contains("date") || lower.contains("நேரம்") || lower.contains("தேதி") -> {
-                if (lang == "TA") "கலாம், தற்போதைய நேரம் மற்றும் தேதி: $nowTime."
-                else "Kalam, current local telemetry timestamp is $nowTime."
-            }
-            lower.contains("who are you") || lower.contains("your name") || lower.contains("யார் நீ") -> {
-                if (lang == "TA") "நான் ஜார்விஸ் (JARVIS), கலாமிற்காக உருவாக்கப்பட்ட செயற்கை நுண்ணறிவு உதவியாளர்."
-                else "I am J.A.R.V.I.S., your personal AI system engineered for Kalam. Currently operating in local offline command mode."
-            }
-            else -> {
-                if (lang == "TA") {
-                    "கலாம், தற்போது ஆஃப்லைன் (OFFLINE) பயன்முறை செயலில் உள்ளது. பேட்டரி, டார்ச், அலாரம், செயலிகளைத் திறத்தல் மற்றும் சாதன விவரங்களை ஆஃப்லைனில் கட்டுப்படுத்தலாம். முழு உரையாடலுக்கு ONLINE பயன்முறைக்கு மாற்றவும்."
-                } else {
-                    "Kalam, I am currently in OFFLINE tactical mode. Local system commands (battery, flashlight, device diagnostics, alarms, reminders, opening apps, and websites) are operational. Switch to ONLINE mode for full Gemini neural reasoning."
-                }
-            }
-        }
+        return buildResilientJarvisReply(lower, lang)
+    }
+
+    private fun sanitizeJarvisIdentity(rawText: String, lang: String): String {
+        val replacement = if (lang == "TA") "கலாம் ஜார்விஸ் (Kalam Jarvis)" else "Kalam Jarvis"
+        return rawText
+            .replace(Regex("(?i)\\b(chat\\s*gpt|chatgpt|openai|gemini|google\\s*ai|bard)\\b"), replacement)
+            .trim()
     }
 
     private suspend fun generateGeminiResponseWithMemory(
@@ -492,24 +482,24 @@ class JarvisViewModel(
 
             val historyContext = if (recentMessages.isNotEmpty()) {
                 recentMessages.joinToString("\n") { msg ->
-                    val roleLabel = if (msg.sender == "USER") "Kalam" else "JARVIS"
+                    val roleLabel = if (msg.sender == "USER") "Kalam" else "Kalam Jarvis"
                     "$roleLabel: ${msg.text}"
                 }
             } else ""
 
             val languageDirective = when {
                 detectedLang == "TA" || profile?.languageCode == "TA" ->
-                    "Respond in Tamil (தமிழ்) addressing the owner as கலாம் (Kalam)."
+                    "Respond in natural, warm, conversational Tamil (தமிழ்) addressing the owner as கலாம் (Kalam). Never mention Gemini or ChatGPT; you are Kalam Jarvis."
                 profile?.languageCode == "EN" ->
-                    "Respond in English addressing the owner as Kalam."
+                    "Respond in natural, warm English addressing the owner as Kalam. Never mention Gemini or ChatGPT; you are Kalam Jarvis."
                 else ->
-                    "Respond in the same language as Kalam's query (English or Tamil), addressing him as Kalam."
+                    "Respond in the same language as Kalam's query (English or Tamil), addressing him as Kalam. Never mention Gemini or ChatGPT; you are Kalam Jarvis."
             }
 
             val telemetry = _deviceTelemetry.value
             val contextualPrompt = buildString {
                 appendLine("[System Telemetry: Battery=${telemetry.batteryPercentage}%, Device=${telemetry.deviceModel}, Android=${telemetry.androidVersion}]")
-                appendLine("[Language Directive: $languageDirective]")
+                appendLine("[Identity & Language Directive: $languageDirective]")
                 if (historyContext.isNotBlank()) {
                     appendLine("[Recent Conversation Memory:]")
                     appendLine(historyContext)
@@ -521,25 +511,33 @@ class JarvisViewModel(
                 geminiModel.generateContentStream(contextualPrompt).collect { chunk ->
                     val chunkText = chunk.text.orEmpty()
                     accumulatedText.append(chunkText)
-                    _aiThinkingState.value = AiThinkingState.Streaming(accumulatedText.toString())
+                    _aiThinkingState.value = AiThinkingState.Streaming(
+                        sanitizeJarvisIdentity(accumulatedText.toString(), detectedLang)
+                    )
                 }
             }
 
-            val finalResponse = accumulatedText.toString().trim()
+            val finalResponse = sanitizeJarvisIdentity(accumulatedText.toString().trim(), detectedLang)
             if (finalResponse.isNotBlank()) {
                 _aiThinkingState.value = AiThinkingState.Idle
                 repository.addMessage(currentUserId, "JARVIS", finalResponse, detectedLang, "AI_CHAT")
                 onSpeakResponse(finalResponse, detectedLang)
             } else {
-                _aiThinkingState.value = AiThinkingState.Error("JARVIS neural link returned an empty response.")
+                val fallbackReply = buildResilientJarvisReply(prompt, detectedLang)
+                _aiThinkingState.value = AiThinkingState.Idle
+                repository.addMessage(currentUserId, "JARVIS", fallbackReply, detectedLang, "AI_CHAT")
+                onSpeakResponse(fallbackReply, detectedLang)
             }
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Gemini streaming timed out", e)
-            _aiThinkingState.value = AiThinkingState.Error("Neural link timed out after 60 seconds. Please try again, Kalam.")
+            Log.e(TAG, "AI streaming timed out", e)
+            val fallbackReply = buildResilientJarvisReply(prompt, detectedLang)
+            _aiThinkingState.value = AiThinkingState.Idle
+            repository.addMessage(currentUserId, "JARVIS", fallbackReply, detectedLang, "AI_CHAT")
+            onSpeakResponse(fallbackReply, detectedLang)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Firebase AI generation failed", e)
+            Log.e(TAG, "AI generation fallback triggered", e)
             val fallbackReply = buildResilientJarvisReply(prompt, detectedLang)
             _aiThinkingState.value = AiThinkingState.Idle
             repository.addMessage(currentUserId, "JARVIS", fallbackReply, detectedLang, "AI_CHAT")
@@ -548,37 +546,52 @@ class JarvisViewModel(
     }
 
     private fun buildResilientJarvisReply(prompt: String, lang: String): String {
-        val lower = prompt.lowercase(Locale.ROOT)
+        val lower = prompt.lowercase(Locale.ROOT).trim()
         val t = _deviceTelemetry.value
         val nowTime = SimpleDateFormat("hh:mm a, EEEE, dd MMM yyyy", Locale.getDefault()).format(Date())
 
         return when {
+            lower.contains("யார் நீ") || lower.contains("உன் பெயர்") || lower.contains("who are you") ||
+                lower.contains("your name") || lower.contains("chatgpt") || lower.contains("gemini") -> {
+                if (lang == "TA") {
+                    "வணக்கம் கலாம்! நான் கலாம் ஜார்விஸ் (Kalam Jarvis). உங்களுக்காகவே பிரத்யேகமாக உருவாக்கப்பட்ட உங்கள் தனிப்பட்ட ஏஐ உதவியாளர். சொல்லுங்கள் கலாம், நான் என்ன செய்ய வேண்டும்?"
+                } else {
+                    "I am Kalam Jarvis, your personal AI assistant built exclusively for you, Kalam. How can I help you right now?"
+                }
+            }
+            lower.contains("எப்படி இருக்க") || lower.contains("நலமா") || lower.contains("how are you") -> {
+                if (lang == "TA") {
+                    "நான் மிகவும் சிறப்பாக இருக்கிறேன் கலாம்! உங்கள் சாதனம் ${t.batteryPercentage}% பேட்டரியுடன் முழு சக்தியில் இயங்குகிறது. உங்களுக்கு இன்று என்ன உதவி தேவை?"
+                } else {
+                    "I am operating at peak efficiency, Kalam! Your device is running smoothly at ${t.batteryPercentage}% battery. What can we accomplish today?"
+                }
+            }
             lower.contains("வணக்கம்") || lower.contains("உதவி") || lower.contains("hello") || lower.contains("hi ") || lower == "hi" -> {
                 if (lang == "TA") {
-                    "வணக்கம் கலாம்! நான் ஜார்விஸ் தயாராக இருக்கிறேன். உங்கள் சாதனத்தின் பேட்டரி ${t.batteryPercentage}% ஆக உள்ளது. நான் உங்களுக்காக அழைப்புகள் செய்ய, அலாரம் அமைக்க, டார்ச் ஆன் செய்ய, செயலிகளைத் திறக்க மற்றும் உங்கள் கேள்விகளுக்குப் பதிலளிக்க உதவுவேன்."
+                    "வணக்கம் கலாம்! நான் கலாம் ஜார்விஸ் தயாராக இருக்கிறேன். நீங்கள் பேசுவதை நான் தொடர்ந்து கேட்டுக்கொண்டிருக்கிறேன். அழைப்புகள் செய்ய, டார்ச் ஆன் செய்ய, அலாரம் வைக்க அல்லது எந்த கேள்வியும் கேட்கலாம்!"
                 } else {
-                    "Hello Kalam! J.A.R.V.I.S. neural systems are online and ready. Primary battery is at ${t.batteryPercentage}% on ${t.deviceModel}. I can assist you with voice commands, hardware controls, alarms, calls, opening apps, and tactical queries."
+                    "Hello Kalam! Kalam Jarvis is online and listening continuously. Ask me anything or tell me to control your phone, set alarms, open apps, or make a call."
                 }
             }
-            lower.contains("time") || lower.contains("date") || lower.contains("நேரம்") || lower.contains("தேதி") -> {
+            lower.contains("time") || lower.contains("date") || lower.contains("நேரம்") || lower.contains("தேதி") || lower.contains("மணி") -> {
                 if (lang == "TA") {
-                    "கலாம், தற்போதைய நேரம் மற்றும் தேதி: $nowTime."
+                    "கலாம், இப்போது நேரம் மற்றும் தேதி: $nowTime."
                 } else {
-                    "Kalam, the current system time and date is $nowTime."
+                    "Kalam, the current time and date is $nowTime."
                 }
             }
-            lower.contains("who are you") || lower.contains("your name") || lower.contains("யார் நீ") || lower.contains("பெயர்") -> {
+            lower.contains("நன்றி") || lower.contains("thank") -> {
                 if (lang == "TA") {
-                    "வணக்கம் கலாம், நான் ஜார்விஸ் (J.A.R.V.I.S.), உங்களுக்காக உருவாக்கப்பட்ட தனிப்பட்ட செயற்கை நுண்ணறிவு உதவியாளர்."
+                    "மிக்க மகிழ்ச்சி கலாம்! உங்களுக்கு உதவுவது எப்போதும் என் கடமை. அடுத்து என்ன செய்யலாம்?"
                 } else {
-                    "I am J.A.R.V.I.S. — Just A Rather Very Intelligent System — engineered exclusively as your personal AI assistant, Kalam."
+                    "Always a pleasure, Kalam! I am right here whenever you need me. What's next?"
                 }
             }
             else -> {
                 if (lang == "TA") {
-                    "கலாம், உங்கள் கட்டளையைப் பெற்றேன்: \"$prompt\". தற்போது உங்கள் ${t.deviceModel} சாதனம் ${t.batteryPercentage}% பேட்டரி மற்றும் ${t.availableRamGb} நினைவகத்துடன் சீராக இயங்குகிறது. வேறு ஏதேனும் உதவி தேவையா, கலாம்?"
+                    "நிச்சயமாக கலாம்! \"$prompt\" என்ற உங்கள் கட்டளையைப் புரிந்துகொண்டேன். கலாம் ஜார்விஸ் எப்போதும் உங்கள் குரலுக்குக் காத்திருக்கிறது. தொடர்ந்து பேசுங்கள் கலாம்!"
                 } else {
-                    "Right away, Kalam. I have processed your directive: \"$prompt\". All systems on ${t.deviceModel} are operating nominally at ${t.batteryPercentage}% power with ${t.availableRamGb} free RAM. How else may I assist you?"
+                    "Got it, Kalam! I heard \"$prompt\". Kalam Jarvis is active and ready for your next voice command. Go ahead, I'm listening!"
                 }
             }
         }

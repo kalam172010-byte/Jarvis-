@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.UserProfile
+import com.example.system.JarvisVoicePreset
 import com.example.ui.components.GlassmorphicHudCard
 import com.example.ui.theme.JarvisAmberGold
 import com.example.ui.theme.JarvisArcBlue
@@ -73,6 +74,8 @@ import kotlin.math.roundToLong
 fun ProfileSettingsScreen(
     profile: UserProfile,
     userEmail: String?,
+    activeVoicePreset: JarvisVoicePreset = JarvisVoicePreset.JARVIS_PRIME,
+    onSelectVoicePreset: (JarvisVoicePreset) -> Unit = {},
     initialElevenLabsKey: String = "",
     initialElevenLabsVoiceId: String = "JBFqnCBsd6RMkjVDRZzb",
     isElevenLabsActive: Boolean = false,
@@ -282,7 +285,7 @@ fun ProfileSettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 listOf(
-                    "ONLINE" to "ONLINE (Gemini AI + Controls)",
+                    "ONLINE" to "ONLINE (Kalam Jarvis AI)",
                     "OFFLINE" to "OFFLINE (Local Command Mode)"
                 ).forEach { (mode, title) ->
                     val selected = aiMode == mode
@@ -309,7 +312,79 @@ fun ProfileSettingsScreen(
             }
         }
 
-        // 3. ElevenLabs Neural Voice API Configuration (Device Local + Secrets Panel Support)
+        // 3. Premium Original Voice Selector
+        GlassmorphicHudCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorderColor = JarvisNeonCyan
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.RecordVoiceOver,
+                    contentDescription = null,
+                    tint = JarvisNeonCyan,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "PREMIUM ORIGINAL VOICE • குரல் தேர்வு",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = JarvisNeonCyan
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                JarvisVoicePreset.entries.forEach { preset ->
+                    val isSelected = activeVoicePreset == preset
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) JarvisNeonCyan.copy(alpha = 0.22f) else JarvisGlassSurface)
+                            .border(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) JarvisNeonCyan else JarvisGlassBorder,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable {
+                                onSelectVoicePreset(preset)
+                                onTestVoice(
+                                    if (languageCode == "TA") "வணக்கம் கலாம்! நான் கலாம் ஜார்விஸ் பேசுகிறேன்."
+                                    else "Hello Kalam, Kalam Jarvis premium voice is active.",
+                                    if (languageCode == "TA") "TA" else "EN"
+                                )
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .testTag("voice_preset_option_${preset.id}"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = preset.tamilLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (isSelected) JarvisNeonCyan else JarvisTextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = preset.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JarvisTextSecondary
+                            )
+                        }
+                        Text(
+                            text = if (isSelected) "ACTIVE" else "SELECT",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) JarvisEmeraldOnline else JarvisNeonCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. ElevenLabs Neural Voice API Configuration (Device Local + Secrets Panel Support)
         GlassmorphicHudCard(
             modifier = Modifier.fillMaxWidth(),
             accentBorderColor = if (isElevenLabsActive || elevenLabsApiKey.isNotBlank()) JarvisEmeraldOnline else JarvisAmberGold

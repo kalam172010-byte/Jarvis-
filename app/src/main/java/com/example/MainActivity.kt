@@ -278,6 +278,8 @@ fun JarvisAuthenticatedApp(
     val isListening by voiceManager.isListening.collectAsStateWithLifecycle()
     val isSpeaking by voiceManager.isSpeaking.collectAsStateWithLifecycle()
     val isMuted by voiceManager.isMuted.collectAsStateWithLifecycle()
+    val isContinuousAutoListen by voiceManager.isContinuousAutoListen.collectAsStateWithLifecycle()
+    val activeVoicePreset by voiceManager.activeVoicePreset.collectAsStateWithLifecycle()
     val ttsStatusText by voiceManager.ttsStatusText.collectAsStateWithLifecycle()
     val voiceAmplitude by voiceManager.voiceAmplitude.collectAsStateWithLifecycle()
     val partialTranscript by voiceManager.partialTranscript.collectAsStateWithLifecycle()
@@ -346,8 +348,8 @@ fun JarvisAuthenticatedApp(
     }
 
     val handleMicButtonClick: () -> Unit = {
-        if (isListening) {
-            voiceManager.stopListening()
+        if (isListening || isContinuousAutoListen) {
+            voiceManager.stopListening(disableContinuous = true)
         } else {
             val hasMicPerm = ContextCompat.checkSelfPermission(
                 context,
@@ -554,11 +556,26 @@ fun JarvisAuthenticatedApp(
                             isListening = isListening,
                             isSpeaking = isSpeaking,
                             isMuted = isMuted,
+                            isContinuousAutoListen = isContinuousAutoListen,
+                            activeVoicePreset = activeVoicePreset,
                             ttsStatusText = ttsStatusText,
                             voiceAmplitude = voiceAmplitude,
                             partialTranscript = partialTranscript,
                             isFlashlightOn = isFlashlightOn,
                             onMicClick = handleMicButtonClick,
+                            onToggleContinuousAutoListen = { enabled ->
+                                voiceManager.setContinuousAutoListen(enabled)
+                            },
+                            onCycleVoicePreset = {
+                                val nextPreset = voiceManager.cycleNextVoicePreset()
+                                val sampleLang = if (currentProfile.languageCode == "TA") "TA" else "EN"
+                                val sampleText = if (sampleLang == "TA") {
+                                    "கலாம் ஜார்விஸ் ${nextPreset.tamilLabel} குரல் தயாராக உள்ளது."
+                                } else {
+                                    "Kalam Jarvis ${nextPreset.displayName} voice active."
+                                }
+                                voiceManager.speak(sampleText, sampleLang, bypassMute = true)
+                            },
                             onWakeWordSimulate = {
                                 voiceManager.stopSpeaking()
                                 viewModel.triggerWakeWordGreeting { reply, lang ->
@@ -679,6 +696,10 @@ fun JarvisAuthenticatedApp(
                         ProfileSettingsScreen(
                             profile = currentProfile,
                             userEmail = userEmail,
+                            activeVoicePreset = activeVoicePreset,
+                            onSelectVoicePreset = { preset ->
+                                voiceManager.selectVoicePreset(preset)
+                            },
                             initialElevenLabsKey = voiceManager.getCustomElevenLabsApiKey(),
                             initialElevenLabsVoiceId = voiceManager.getCustomElevenLabsVoiceId(),
                             isElevenLabsActive = voiceManager.isElevenLabsConfigured(),

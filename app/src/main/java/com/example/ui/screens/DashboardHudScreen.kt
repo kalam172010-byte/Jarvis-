@@ -26,15 +26,15 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Stop
@@ -65,14 +65,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.ChatMessage
 import com.example.data.DeviceTelemetry
 import com.example.data.UserProfile
+import com.example.system.JarvisVoicePreset
 import com.example.ui.components.GlassmorphicHudCard
 import com.example.ui.components.JarvisOrbVisualizer
 import com.example.ui.theme.JarvisAmberGold
@@ -102,11 +104,15 @@ fun DashboardHudScreen(
     isListening: Boolean,
     isSpeaking: Boolean,
     isMuted: Boolean,
+    isContinuousAutoListen: Boolean = false,
+    activeVoicePreset: JarvisVoicePreset = JarvisVoicePreset.JARVIS_PRIME,
     ttsStatusText: String,
     voiceAmplitude: Float,
     partialTranscript: String,
     isFlashlightOn: Boolean,
     onMicClick: () -> Unit,
+    onToggleContinuousAutoListen: (Boolean) -> Unit = {},
+    onCycleVoicePreset: () -> Unit = {},
     onWakeWordSimulate: () -> Unit,
     onReplayResponse: (String, String) -> Unit,
     onToggleMute: () -> Unit,
@@ -125,8 +131,8 @@ fun DashboardHudScreen(
     var pitchSlider by remember(profile.speechPitch) { mutableFloatStateOf(profile.speechPitch.toFloat()) }
 
     LaunchedEffect(Unit) {
-        val timeFormat = SimpleDateFormat("hh:mm:ss a", Locale.getDefault())
-        val dateFormat = SimpleDateFormat("EEEE, dd MMM yyyy", Locale.getDefault())
+        val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("EEE, dd MMM yyyy", Locale.getDefault())
         while (true) {
             val now = Date()
             currentClock = timeFormat.format(now)
@@ -140,10 +146,18 @@ fun DashboardHudScreen(
     val latestJarvisMessage = latestMessages.lastOrNull { it.sender == "JARVIS" }
     val latestJarvisReply = when (aiThinkingState) {
         is AiThinkingState.Streaming -> aiThinkingState.partialText
-        is AiThinkingState.Thinking -> "Analyzing neural pathways, Kalam..."
-        is AiThinkingState.Error -> "Alert: ${aiThinkingState.message}"
+        is AiThinkingState.Thinking -> if (profile.languageCode == "TA") {
+            "கலாம் ஜார்விஸ் சிந்திக்கிறது..."
+        } else {
+            "Kalam Jarvis is thinking..."
+        }
+        is AiThinkingState.Error -> aiThinkingState.message
         AiThinkingState.Idle -> latestJarvisMessage?.text
-            ?: "Yes Kalam, I'm listening. How can I help you?"
+            ?: if (profile.languageCode == "TA") {
+                "வணக்கம் கலாம்! நான் கலாம் ஜார்விஸ் தயாராக இருக்கிறேன். மைக்கை ஒரு முறை தட்டி தொடர்ந்து பேசலாம்."
+            } else {
+                "Yes Kalam, I'm listening. Tap the core once for hands-free voice conversation."
+            }
     }
     val latestReplyLang = latestJarvisMessage?.language
         ?: if (profile.languageCode == "TA") "TA" else "EN"
@@ -155,20 +169,20 @@ fun DashboardHudScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Top Futuristic HUD Header Banner: Welcome message ("Hello Kalam"), AI status ("ONLINE"), Current Date & Time
+        // 1. Clean, Bold Top Header Card: KALAM JARVIS Title, Status, Clock & Language Buttons
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .border(
                     width = 1.5.dp,
-                    brush = Brush.linearGradient(listOf(JarvisNeonCyan, JarvisGlassBorder)),
-                    shape = RoundedCornerShape(20.dp)
+                    brush = Brush.linearGradient(listOf(JarvisNeonCyan, JarvisArcBlue)),
+                    shape = RoundedCornerShape(22.dp)
                 )
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_hud_banner_1795619045726),
-                contentDescription = "JARVIS Command Center HUD",
+                contentDescription = "Kalam Jarvis HUD",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize()
             )
@@ -178,8 +192,8 @@ fun DashboardHudScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                JarvisBlack.copy(alpha = 0.65f),
-                                JarvisBlack.copy(alpha = 0.92f)
+                                JarvisBlack.copy(alpha = 0.72f),
+                                JarvisBlack.copy(alpha = 0.94f)
                             )
                         )
                     )
@@ -189,45 +203,45 @@ fun DashboardHudScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "HELLO ${profile.ownerName.uppercase(Locale.ROOT)}",
-                            style = MaterialTheme.typography.headlineLarge,
+                            text = "KALAM JARVIS",
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
                             color = JarvisNeonCyan,
                             modifier = Modifier.testTag("welcome_kalam_text")
                         )
                         Text(
-                            text = "${profile.assistantName} NEURAL SYSTEM • $ttsStatusText",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = JarvisTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = "$currentClock  •  $currentDate",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = JarvisTextPrimary,
+                            modifier = Modifier.testTag("hud_clock_text")
                         )
                     }
 
-                    // AI Status Pill: ONLINE / OFFLINE toggleable
+                    // Bold ONLINE / OFFLINE Badge
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(
-                                if (isOnlineMode) JarvisEmeraldOnline.copy(alpha = 0.16f)
-                                else JarvisAmberGold.copy(alpha = 0.16f)
+                                if (isOnlineMode) JarvisEmeraldOnline.copy(alpha = 0.22f)
+                                else JarvisAmberGold.copy(alpha = 0.22f)
                             )
                             .border(
-                                1.dp,
+                                1.5.dp,
                                 if (isOnlineMode) JarvisEmeraldOnline else JarvisAmberGold,
                                 RoundedCornerShape(50)
                             )
@@ -235,63 +249,64 @@ fun DashboardHudScreen(
                                 val nextMode = if (profile.aiMode == "ONLINE") "OFFLINE" else "ONLINE"
                                 onToggleAiMode(nextMode)
                             }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                             .testTag("ai_status_badge")
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(10.dp)
                                 .clip(CircleShape)
                                 .background(if (isOnlineMode) JarvisEmeraldOnline else JarvisAmberGold)
                         )
                         Text(
-                            text = if (isOnlineMode) "AI: ONLINE" else "AI: OFFLINE",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = if (isOnlineMode) "ONLINE" else "OFFLINE",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = if (isOnlineMode) JarvisEmeraldOnline else JarvisAmberGold
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Current Date & Time + Language Selector Chip
+                // Clean Language Bar + Battery/RAM Info in One Bold Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = currentClock,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = JarvisTextPrimary,
-                            modifier = Modifier.testTag("hud_clock_text")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BatteryChargingFull,
+                            contentDescription = null,
+                            tint = JarvisEmeraldOnline,
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = currentDate,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = JarvisArcBlue
+                            text = "${telemetry.batteryPercentage}%  •  RAM ${telemetry.availableRamGb}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = JarvisTextPrimary
                         )
                     }
 
-                    // Quick Language Toggle (EN / தமிழ் / BOTH)
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        listOf("EN" to "EN", "TA" to "தமிழ்", "BOTH" to "EN+த").forEach { (code, label) ->
+                        listOf("TA" to "தமிழ்", "EN" to "EN", "BOTH" to "தமிழ்+EN").forEach { (code, label) ->
                             val selected = profile.languageCode == code
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
                                 color = if (selected) JarvisBlack else JarvisNeonCyan,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(if (selected) JarvisNeonCyan else JarvisGlassSurface)
-                                    .border(1.dp, JarvisNeonCyan.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                    .border(1.5.dp, JarvisNeonCyan, RoundedCornerShape(10.dp))
                                     .clickable { onToggleLanguage(code) }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
                                     .testTag("lang_chip_$code")
                             )
                         }
@@ -300,108 +315,161 @@ fun DashboardHudScreen(
             }
         }
 
-        // 2. Telemetry Mini Strip (Battery, RAM, Core Temp)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            TelemetryMiniChip(
-                modifier = Modifier.weight(1f),
-                label = "ARC BATTERY",
-                value = "${telemetry.batteryPercentage}%${if (telemetry.isCharging) " ⚡" else ""}",
-                accent = JarvisNeonCyan
-            )
-            TelemetryMiniChip(
-                modifier = Modifier.weight(1f),
-                label = "FREE RAM",
-                value = telemetry.availableRamGb,
-                accent = JarvisArcBlue
-            )
-            TelemetryMiniChip(
-                modifier = Modifier.weight(1f),
-                label = "CORE TEMP",
-                value = "${telemetry.batteryTempCelsius}°C",
-                accent = JarvisEmeraldOnline
-            )
-        }
-
-        // 3. Center Animated Circular AI Voice Visualizer, Voice Output Controls & Wake-Word Button
+        // 2. Main Interactive KALAM JARVIS Voice Core Card (One-Tap Hands-Free Continuous Listening)
         GlassmorphicHudCard(
             modifier = Modifier.fillMaxWidth(),
-            accentBorderColor = if (isListening || isSpeaking) JarvisNeonCyan else JarvisGlassBorder
+            accentBorderColor = when {
+                isListening -> JarvisEmeraldOnline
+                isSpeaking -> JarvisNeonCyan
+                else -> JarvisArcBlue
+            }
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Top Bar inside Core Card: Voice Preset Pill & "HEY JARVIS" Button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.jarvis_system_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = JarvisNeonCyan
-                    )
-
-                    // Instant Wake-Word Trigger Button ("Hey Jarvis")
+                    // Tap to cycle Premium Original Voice Style
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(JarvisNeonCyan.copy(alpha = 0.15f))
-                            .border(1.dp, JarvisNeonCyan, RoundedCornerShape(50))
+                            .background(JarvisArcBlue.copy(alpha = 0.18f))
+                            .border(1.5.dp, JarvisArcBlue, RoundedCornerShape(50))
+                            .clickable { onCycleVoicePreset() }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("voice_preset_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = "Change Premium Voice",
+                            tint = JarvisNeonCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = activeVoicePreset.tamilLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = JarvisTextPrimary,
+                            maxLines = 1
+                        )
+                    }
+
+                    // Instant Wake-Word Greeting Button
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(JarvisNeonCyan.copy(alpha = 0.20f))
+                            .border(1.5.dp, JarvisNeonCyan, RoundedCornerShape(50))
                             .clickable { onWakeWordSimulate() }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                             .testTag("hey_jarvis_wake_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.RecordVoiceOver,
-                            contentDescription = "Hey Jarvis Wake Word",
+                            contentDescription = "Hey Jarvis",
                             tint = JarvisNeonCyan,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "\"HEY JARVIS\"",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "HEY JARVIS",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = JarvisNeonCyan
                         )
                     }
                 }
 
+                // Glowing Center Visualizer Orb — Tap Once for Continuous Hands-Free Conversation!
                 JarvisOrbVisualizer(
                     isListening = isListening,
                     isSpeaking = isSpeaking,
                     isThinking = aiThinkingState is AiThinkingState.Thinking || aiThinkingState is AiThinkingState.Streaming,
                     voiceAmplitude = voiceAmplitude,
-                    orbSize = 190.dp,
+                    orbSize = 195.dp,
                     onClick = onMicClick
                 )
 
-                if (partialTranscript.isNotBlank()) {
+                // Bold Hands-Free Auto-Mic Status Pill
+                val autoMicActive = isListening || isContinuousAutoListen
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (autoMicActive) JarvisEmeraldOnline.copy(alpha = 0.22f)
+                            else JarvisGlassSurface
+                        )
+                        .border(
+                            width = 1.5.dp,
+                            color = if (autoMicActive) JarvisEmeraldOnline else JarvisNeonCyan,
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clickable { onMicClick() }
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                        .testTag("auto_mic_status_pill")
+                ) {
+                    Icon(
+                        imageVector = if (autoMicActive) Icons.Default.Mic else Icons.Default.MicOff,
+                        contentDescription = null,
+                        tint = if (autoMicActive) JarvisEmeraldOnline else JarvisNeonCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "\"$partialTranscript\"",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = JarvisNeonCyan
+                        text = when {
+                            isListening -> "கேட்டுக்கொண்டிருக்கிறேன்... (AUTO-MIC ON)"
+                            isSpeaking && isContinuousAutoListen -> "ஜார்விஸ் பேசுகிறது • அடுத்து மைக் ஆன் ஆகும்"
+                            isContinuousAutoListen -> "AUTO-MIC ON • தொடர்ந்து பேசலாம்"
+                            else -> "ஒரு முறை தட்டி தொடர்ந்து பேசுங்கள் (TAP MIC)"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (autoMicActive) JarvisEmeraldOnline else JarvisNeonCyan,
+                        textAlign = TextAlign.Center
                     )
                 }
 
-                // Latest JARVIS Response Box with Speaker Replay Button, Mute/Unmute Toggle, Stop & Voice Speed/Pitch Tuner
+                // Live Spoken Transcript Box
+                if (partialTranscript.isNotBlank()) {
+                    Text(
+                        text = "\"$partialTranscript\"",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = JarvisNeonCyan,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(JarvisNeonCyan.copy(alpha = 0.12f))
+                            .padding(10.dp)
+                    )
+                }
+
+                // Bold, Clean JARVIS Reply Display Card + Large Voice Action Buttons
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(JarvisBlack.copy(alpha = 0.72f))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(JarvisBlack.copy(alpha = 0.82f))
                         .border(
-                            width = 1.dp,
-                            color = if (isSpeaking) JarvisNeonCyan else JarvisGlassBorder.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(14.dp)
+                            width = 1.5.dp,
+                            color = if (isSpeaking) JarvisNeonCyan else JarvisGlassBorder,
+                            shape = RoundedCornerShape(18.dp)
                         )
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -411,11 +479,11 @@ fun DashboardHudScreen(
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
+                                    .size(10.dp)
                                     .clip(CircleShape)
                                     .background(
                                         when {
@@ -427,175 +495,180 @@ fun DashboardHudScreen(
                             )
                             Text(
                                 text = when {
-                                    isSpeaking -> "J.A.R.V.I.S. SPEAKING ALOUD..."
-                                    isMuted -> "J.A.R.V.I.S. VOICE (MUTED)"
-                                    else -> "J.A.R.V.I.S. VOICE READY"
+                                    isSpeaking -> "KALAM JARVIS SPEAKING..."
+                                    isMuted -> "VOICE MUTED (ஒலி ஆஃப்)"
+                                    else -> "KALAM JARVIS RESPONSE"
                                 },
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = if (isSpeaking) JarvisNeonCyan else JarvisArcBlue,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        // Voice Speed & Pitch Quick Tuner Toggle
                         IconButton(
                             onClick = { showVoiceTuner = !showVoiceTuner },
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (showVoiceTuner) JarvisArcBlue.copy(alpha = 0.3f)
+                                    if (showVoiceTuner) JarvisNeonCyan.copy(alpha = 0.25f)
                                     else JarvisGlassSurface
                                 )
                                 .testTag("toggle_voice_tuner_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Tune,
-                                contentDescription = "Voice Speed and Pitch Settings",
-                                tint = JarvisArcBlue,
-                                modifier = Modifier.size(16.dp)
+                                contentDescription = "Voice Speed and Pitch",
+                                tint = JarvisNeonCyan,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
 
+                    // Bold, high-contrast response text
                     Text(
                         text = latestJarvisReply,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (aiThinkingState is AiThinkingState.Error) JarvisCrimsonAlert else JarvisTextPrimary,
-                        maxLines = 6,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 19.sp,
+                            lineHeight = 26.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = JarvisTextPrimary,
+                        maxLines = 7,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("jarvis_latest_response_text")
                     )
 
-                    // Voice Controls Bar: Speaker Replay, Mute/Unmute, Stop
+                    // Clean, Bold Voice Controls Row: SPEAK (Replay), MUTE/UNMUTE, STOP
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // 1. Speaker Button to Replay Responses
+                        // 1. Replay Response Button
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(JarvisNeonCyan.copy(alpha = 0.18f))
-                                .border(1.dp, JarvisNeonCyan, RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(JarvisNeonCyan)
                                 .clickable {
                                     onReplayResponse(latestJarvisReply, latestReplyLang)
                                 }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                                 .testTag("replay_speech_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Replay,
                                 contentDescription = "Replay voice response",
-                                tint = JarvisNeonCyan,
-                                modifier = Modifier.size(16.dp)
+                                tint = JarvisBlack,
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "SPEAK",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = JarvisNeonCyan,
-                                fontWeight = FontWeight.Bold,
+                                text = "மீண்டும் கேள் (SPEAK)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = JarvisBlack,
                                 maxLines = 1
                             )
                         }
 
-                        // 2. Mute / Unmute Toggle Control
+                        // 2. Mute / Unmute Button
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (isMuted) JarvisCrimsonAlert.copy(alpha = 0.22f)
-                                    else JarvisEmeraldOnline.copy(alpha = 0.16f)
+                                    if (isMuted) JarvisCrimsonAlert.copy(alpha = 0.25f)
+                                    else JarvisEmeraldOnline.copy(alpha = 0.20f)
                                 )
                                 .border(
-                                    1.dp,
+                                    1.5.dp,
                                     if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
-                                    RoundedCornerShape(10.dp)
+                                    RoundedCornerShape(12.dp)
                                 )
                                 .clickable { onToggleMute() }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                                 .testTag("mute_unmute_button")
                         ) {
                             Icon(
                                 imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = if (isMuted) "Unmute JARVIS voice" else "Mute JARVIS voice",
+                                contentDescription = if (isMuted) "Unmute voice" else "Mute voice",
                                 tint = if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (isMuted) "UNMUTE" else "MUTE",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
-                                fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                         }
 
-                        // 3. Stop active speech button when speaking
+                        // 3. Stop Button when actively speaking
                         if (isSpeaking) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(JarvisCrimsonAlert.copy(alpha = 0.25f))
-                                    .border(1.dp, JarvisCrimsonAlert, RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(JarvisCrimsonAlert)
                                     .clickable { onStopSpeaking() }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .testTag("stop_speaking_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Stop,
                                     contentDescription = "Stop speaking",
-                                    tint = JarvisCrimsonAlert,
-                                    modifier = Modifier.size(16.dp)
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "STOP",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = JarvisCrimsonAlert,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
                                     maxLines = 1
                                 )
                             }
                         }
                     }
 
-                    // Collapsible inline Voice Speed & Pitch Tuner right on the HUD
+                    // Collapsible Voice Speed, Pitch & Premium Voice Selector
                     AnimatedVisibility(visible = showVoiceTuner) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(JarvisGlassSurface.copy(alpha = 0.85f))
-                                .border(1.dp, JarvisArcBlue.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(JarvisGlassSurface)
+                                .border(1.dp, JarvisNeonCyan.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Text(
+                                text = "PREMIUM VOICE STYLE: ${activeVoicePreset.displayName}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = JarvisNeonCyan
+                            )
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "VOICE SPEED: ${String.format(Locale.US, "%.2fx", rateSlider / 100f)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = JarvisNeonCyan
+                                    text = "SPEED: ${String.format(Locale.US, "%.2fx", rateSlider / 100f)}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = JarvisTextPrimary
                                 )
                                 Text(
                                     text = "PITCH: ${String.format(Locale.US, "%.2fx", pitchSlider / 100f)}",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = JarvisArcBlue
                                 )
                             }
@@ -633,12 +706,12 @@ fun DashboardHudScreen(
             }
         }
 
-        // 4. Quick Command Buttons (Horizontal Scrollable Tactical Bar)
+        // 3. Bold, Clean Quick Action Buttons
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "QUICK TACTICAL COMMANDS",
-                style = MaterialTheme.typography.labelLarge,
-                color = JarvisTextSecondary
+                text = "QUICK COMMANDS • உடனடி கட்டளைகள்",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = JarvisNeonCyan
             )
 
             Row(
@@ -648,15 +721,15 @@ fun DashboardHudScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QuickCommandButton(
-                    icon = Icons.Default.RecordVoiceOver,
-                    label = "Hey Jarvis",
+                    icon = Icons.Default.Language,
+                    label = "வணக்கம் ஜார்விஸ்",
                     accent = JarvisNeonCyan,
-                    tag = "quick_cmd_hey_jarvis",
-                    onClick = onWakeWordSimulate
+                    tag = "quick_cmd_tamil",
+                    onClick = { onSendCommand("வணக்கம் ஜார்விஸ், இன்று எனக்கு என்ன உதவி செய்வாய்?") }
                 )
                 QuickCommandButton(
                     icon = if (isFlashlightOn) Icons.Default.FlashlightOff else Icons.Default.FlashlightOn,
-                    label = if (isFlashlightOn) "Torch OFF" else "Torch ON",
+                    label = if (isFlashlightOn) "டார்ச் ஆஃப் (Torch OFF)" else "டார்ச் ஆன் (Torch ON)",
                     accent = if (isFlashlightOn) JarvisAmberGold else JarvisNeonCyan,
                     tag = "quick_cmd_flashlight",
                     onClick = {
@@ -665,79 +738,59 @@ fun DashboardHudScreen(
                 )
                 QuickCommandButton(
                     icon = Icons.Default.BatteryChargingFull,
-                    label = "Battery Status",
+                    label = "பேட்டரி நிலை (Battery)",
                     accent = JarvisEmeraldOnline,
                     tag = "quick_cmd_battery",
                     onClick = { onSendCommand("Check battery percentage") }
                 )
                 QuickCommandButton(
-                    icon = Icons.Default.Memory,
-                    label = "Device Info",
-                    accent = JarvisArcBlue,
-                    tag = "quick_cmd_device_info",
-                    onClick = { onSendCommand("Check device information") }
-                )
-                QuickCommandButton(
-                    icon = Icons.Default.Language,
-                    label = "தமிழில் பேசு",
-                    accent = JarvisNeonCyan,
-                    tag = "quick_cmd_tamil",
-                    onClick = { onSendCommand("வணக்கம் ஜார்விஸ், இன்று எனக்கு என்ன உதவி செய்வாய்?") }
-                )
-                QuickCommandButton(
                     icon = Icons.Default.Alarm,
-                    label = "Set 7 AM Alarm",
+                    label = "7 AM அலாரம் (Alarm)",
                     accent = JarvisAmberGold,
                     tag = "quick_cmd_alarm",
                     onClick = { onSendCommand("Set alarm for 7:00 am Morning Briefing") }
                 )
                 QuickCommandButton(
-                    icon = Icons.Default.NotificationsActive,
-                    label = "Read Alerts",
+                    icon = Icons.Default.Memory,
+                    label = "போன் விவரம் (Phone Info)",
                     accent = JarvisArcBlue,
-                    tag = "quick_cmd_notifications",
-                    onClick = { onSendCommand("Read my notifications") }
+                    tag = "quick_cmd_device_info",
+                    onClick = { onSendCommand("Check device information") }
                 )
                 QuickCommandButton(
                     icon = Icons.Default.Call,
-                    label = "Call Protocol",
+                    label = "அழைப்பு (Make Call)",
                     accent = JarvisEmeraldOnline,
                     tag = "quick_cmd_call",
-                    onClick = { onSendCommand("Call Stark Command +18005550199") }
-                )
-                QuickCommandButton(
-                    icon = Icons.Default.Apps,
-                    label = "Open Settings",
-                    accent = JarvisNeonCyan,
-                    tag = "quick_cmd_open_settings",
-                    onClick = { onSendCommand("Open Settings") }
+                    onClick = { onSendCommand("Call Kalam Office +18005550199") }
                 )
             }
         }
 
-        // 5. Chat & Voice Input Field
+        // 4. Clean Bold Voice & Message Input Box
         GlassmorphicHudCard(
             modifier = Modifier.fillMaxWidth(),
-            accentBorderColor = JarvisNeonCyan.copy(alpha = 0.6f)
+            accentBorderColor = JarvisNeonCyan
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilledIconButton(
                     onClick = onMicClick,
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (isListening) JarvisCrimsonAlert else JarvisNeonCyan.copy(alpha = 0.2f),
-                        contentColor = if (isListening) Color.White else JarvisNeonCyan
+                        containerColor = if (isListening || isContinuousAutoListen) JarvisEmeraldOnline else JarvisNeonCyan,
+                        contentColor = JarvisBlack
                     ),
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(52.dp)
                         .testTag("dashboard_mic_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Mic,
-                        contentDescription = "Voice Command Microphone"
+                        contentDescription = "Voice Command Microphone",
+                        modifier = Modifier.size(26.dp)
                     )
                 }
 
@@ -746,12 +799,13 @@ fun DashboardHudScreen(
                     onValueChange = { chatInput = it },
                     placeholder = {
                         Text(
-                            text = stringResource(id = R.string.chat_input_hint),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "கலாம் ஜார்விஸிடம் கேளுங்கள்...",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                             color = JarvisTextMuted
                         )
                     },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = JarvisNeonCyan,
                         unfocusedBorderColor = JarvisGlassBorder,
@@ -759,7 +813,7 @@ fun DashboardHudScreen(
                         unfocusedTextColor = JarvisTextPrimary,
                         cursorColor = JarvisNeonCyan
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("dashboard_chat_input")
@@ -777,45 +831,17 @@ fun DashboardHudScreen(
                         contentColor = JarvisBlack
                     ),
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(52.dp)
                         .testTag("dashboard_send_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send Command to JARVIS"
+                        contentDescription = "Send to Kalam Jarvis",
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TelemetryMiniChip(
-    modifier: Modifier = Modifier,
-    label: String,
-    value: String,
-    accent: Color
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(JarvisGlassSurface.copy(alpha = 0.75f))
-            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = JarvisTextSecondary
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            color = accent,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 
@@ -831,22 +857,24 @@ private fun QuickCommandButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(JarvisGlassSurface.copy(alpha = 0.85f))
-            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(JarvisGlassSurface)
+            .border(1.5.dp, accent, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(tag)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = accent,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(20.dp)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold
+            ),
             color = JarvisTextPrimary
         )
     }

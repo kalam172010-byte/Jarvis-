@@ -1,7 +1,9 @@
 package com.example.system
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -16,7 +18,9 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +46,54 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "JarvisVoiceManager"
-private const val DEFAULT_JARVIS_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb" // ElevenLabs "George" refined British/Multilingual JARVIS voice
+
+enum class JarvisVoicePreset(
+    val id: String,
+    val displayName: String,
+    val tamilLabel: String,
+    val elevenLabsVoiceId: String,
+    val pitchMultiplier: Float,
+    val rateMultiplier: Float
+) {
+    JARVIS_PRIME(
+        id = "JARVIS_PRIME",
+        displayName = "Jarvis Prime (Original Studio)",
+        tamilLabel = "ஜார்விஸ் பிரைம் (Original)",
+        elevenLabsVoiceId = "JBFqnCBsd6RMkjVDRZzb", // George - Warm British Studio
+        pitchMultiplier = 0.95f,
+        rateMultiplier = 0.97f
+    ),
+    KALAM_DEEP(
+        id = "KALAM_DEEP",
+        displayName = "Kalam Command (Deep Cinema)",
+        tamilLabel = "கலாம் கமாண்ட் (Deep Base)",
+        elevenLabsVoiceId = "pNInz6obpgDQGcFmaJgB", // Adam - Deep Cinema Baritone
+        pitchMultiplier = 0.86f,
+        rateMultiplier = 0.95f
+    ),
+    TAMIL_NATURAL(
+        id = "TAMIL_NATURAL",
+        displayName = "Tamil Neural HD (Smooth)",
+        tamilLabel = "தமிழ் நேச்சுரல் HD (இனிய குரல்)",
+        elevenLabsVoiceId = "nPczCjzI2devNBz1zQrb", // Brian - Smooth Multilingual
+        pitchMultiplier = 0.98f,
+        rateMultiplier = 0.93f
+    ),
+    EXECUTIVE_CRISP(
+        id = "EXECUTIVE_CRISP",
+        displayName = "Executive Clear (Fast & Crisp)",
+        tamilLabel = "தெளிவான வேகமான குரல்",
+        elevenLabsVoiceId = "ErXwobaYiN019PkySvjV", // Antoni - Crisp Executive
+        pitchMultiplier = 1.03f,
+        rateMultiplier = 1.03f
+    );
+
+    companion object {
+        fun fromId(id: String?): JarvisVoicePreset {
+            return entries.firstOrNull { it.id == id } ?: JARVIS_PRIME
+        }
+    }
+}
 
 data class QueuedSpeech(
     val text: String,
@@ -89,7 +140,7 @@ class JarvisVoiceManager(
     private val _isTtsReady = MutableStateFlow(false)
     val isTtsReady: StateFlow<Boolean> = _isTtsReady.asStateFlow()
 
-    private val _ttsStatusText = MutableStateFlow("Initializing Neural Voice...")
+    private val _ttsStatusText = MutableStateFlow("Kalam Jarvis Voice Ready")
     val ttsStatusText: StateFlow<String> = _ttsStatusText.asStateFlow()
 
     private val _isMuted = MutableStateFlow(false)
@@ -101,6 +152,14 @@ class JarvisVoiceManager(
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
+    // Continuous Hands-Free Auto-Listen mode:
+    // Tap once -> user speaks -> Jarvis replies aloud -> mic automatically turns back ON after reply!
+    private val _isContinuousAutoListen = MutableStateFlow(false)
+    val isContinuousAutoListen: StateFlow<Boolean> = _isContinuousAutoListen.asStateFlow()
+
+    private val _activeVoicePreset = MutableStateFlow(JarvisVoicePreset.JARVIS_PRIME)
+    val activeVoicePreset: StateFlow<JarvisVoicePreset> = _activeVoicePreset.asStateFlow()
+
     private val _voiceAmplitude = MutableStateFlow(0f)
     val voiceAmplitude: StateFlow<Float> = _voiceAmplitude.asStateFlow()
 
@@ -110,10 +169,19 @@ class JarvisVoiceManager(
     private val _lastSpokenText = MutableStateFlow("Yes Kalam, I'm listening. How can I help you?")
     val lastSpokenText: StateFlow<String> = _lastSpokenText.asStateFlow()
 
+    @Volatile
+    private var lastFinalUtteranceId: String? = null
+
     private var speechRate: Float = 1.0f
     private var speechPitch: Float = 1.0f
     private var preferredLanguage: String = "BOTH" // "EN", "TA", "BOTH"
     private var hasAutoGreetedOnOpen: Boolean = false
+
+    private val autoResumeListeningRunnable = Runnable {
+        if (_isContinuousAutoListen.value && !_isSpeaking.value && !_isListening.value && hasMicPermission()) {
+            startListeningInternal(keepContinuousMode = true)
+        }
+    }
 
     private val speechAudioAttributes: AudioAttributes by lazy {
         AudioAttributes.Builder()
@@ -127,18 +195,51 @@ class JarvisVoiceManager(
     }
 
     init {
+        val savedPresetId = voicePrefs.getString("selected_voice_preset", JarvisVoicePreset.JARVIS_PRIME.id)
+        _activeVoicePreset.value = JarvisVoicePreset.fromId(savedPresetId)
         initializeTtsEngine()
     }
 
+    private fun hasMicPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun selectVoicePreset(preset: JarvisVoicePreset) {
+        _activeVoicePreset.value = preset
+        voicePrefs.edit().putString("selected_voice_preset", preset.id).apply()
+        _ttsStatusText.value = "Voice: ${preset.displayName}"
+        applyEffectiveRateAndPitch()
+    }
+
+    fun cycleNextVoicePreset(): JarvisVoicePreset {
+        val all = JarvisVoicePreset.entries
+        val nextIndex = (all.indexOf(_activeVoicePreset.value) + 1) % all.size
+        val next = all[nextIndex]
+        selectVoicePreset(next)
+        return next
+    }
+
+    private fun applyEffectiveRateAndPitch() {
+        val preset = _activeVoicePreset.value
+        val effectiveRate = (speechRate * preset.rateMultiplier).coerceIn(0.55f, 1.85f)
+        val effectivePitch = (speechPitch * preset.pitchMultiplier).coerceIn(0.60f, 1.65f)
+        tts?.setSpeechRate(effectiveRate)
+        tts?.setPitch(effectivePitch)
+    }
+
     fun saveCustomElevenLabsCredentials(apiKey: String, voiceId: String) {
+        val defaultId = _activeVoicePreset.value.elevenLabsVoiceId
         voicePrefs.edit()
             .putString("custom_elevenlabs_api_key", apiKey.trim())
-            .putString("custom_elevenlabs_voice_id", voiceId.trim().ifBlank { DEFAULT_JARVIS_VOICE_ID })
+            .putString("custom_elevenlabs_voice_id", voiceId.trim().ifBlank { defaultId })
             .apply()
         _ttsStatusText.value = if (isElevenLabsConfigured()) {
-            "ElevenLabs Neural Voice Active (EN / தமிழ்)"
+            "Premium Neural Voice Active (${_activeVoicePreset.value.displayName})"
         } else {
-            "Android TTS Ready (EN / தமிழ்)"
+            "Kalam Jarvis HD Voice (${_activeVoicePreset.value.displayName})"
         }
     }
 
@@ -176,20 +277,26 @@ class JarvisVoiceManager(
     }
 
     private fun getConfiguredElevenLabsVoiceId(): String {
+        val presetVoice = _activeVoicePreset.value.elevenLabsVoiceId
         val customVoice = try {
             voicePrefs.getString("custom_elevenlabs_voice_id", "")?.trim().orEmpty()
         } catch (_: Exception) {
             ""
         }
-        if (customVoice.isNotBlank() && !customVoice.startsWith("YOUR_")) {
+        if (customVoice.isNotBlank() && !customVoice.startsWith("YOUR_") &&
+            _activeVoicePreset.value == JarvisVoicePreset.JARVIS_PRIME
+        ) {
             return customVoice
+        }
+        if (presetVoice.isNotBlank()) {
+            return presetVoice
         }
         val raw = try {
             BuildConfig.ELEVENLABS_VOICE_ID.trim()
         } catch (_: Exception) {
             ""
         }
-        return if (raw.isNotBlank() && !raw.startsWith("YOUR_")) raw else DEFAULT_JARVIS_VOICE_ID
+        return if (raw.isNotBlank() && !raw.startsWith("YOUR_")) raw else JarvisVoicePreset.JARVIS_PRIME.elevenLabsVoiceId
     }
 
     fun initializeTtsEngine() {
@@ -203,15 +310,11 @@ class JarvisVoiceManager(
                     }
                 }
                 _isTtsReady.value = false
-                _ttsStatusText.value = if (isElevenLabsConfigured()) {
-                    "ElevenLabs AI Voice + Android TTS Standby..."
-                } else {
-                    "Initializing Android TTS..."
-                }
+                _ttsStatusText.value = "Initializing Kalam Jarvis Voice..."
                 tts = TextToSpeech(appContext, this)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to initialize TextToSpeech", e)
-                _ttsStatusText.value = "TTS Init Error: ${e.localizedMessage}"
+                _ttsStatusText.value = "Voice Init Error: ${e.localizedMessage}"
             }
         }
     }
@@ -228,13 +331,17 @@ class JarvisVoiceManager(
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
                     _isSpeaking.value = true
-                    _voiceAmplitude.value = 0.65f
+                    _voiceAmplitude.value = 0.68f
                 }
 
                 override fun onDone(utteranceId: String?) {
-                    _isSpeaking.value = false
-                    _voiceAmplitude.value = 0f
-                    abandonAudioFocus()
+                    val isFinalChunk = utteranceId == null || lastFinalUtteranceId == null || utteranceId == lastFinalUtteranceId
+                    if (isFinalChunk) {
+                        _isSpeaking.value = false
+                        _voiceAmplitude.value = 0f
+                        abandonAudioFocus()
+                        scheduleAutoListenResumeIfActive()
+                    }
                 }
 
                 @Deprecated("Deprecated in Java")
@@ -242,6 +349,7 @@ class JarvisVoiceManager(
                     _isSpeaking.value = false
                     _voiceAmplitude.value = 0f
                     abandonAudioFocus()
+                    scheduleAutoListenResumeIfActive()
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
@@ -249,17 +357,15 @@ class JarvisVoiceManager(
                     _isSpeaking.value = false
                     _voiceAmplitude.value = 0f
                     abandonAudioFocus()
+                    scheduleAutoListenResumeIfActive()
                 }
             })
 
-            val enResult = configureBestLocale(engine, isTamil = false)
+            configureBestLocale(engine, isTamil = false)
+            applyEffectiveRateAndPitch()
             _isTtsReady.value = true
-            _ttsStatusText.value = when {
-                isElevenLabsConfigured() -> "ElevenLabs Neural Voice Active (EN / தமிழ்)"
-                enResult -> "Android TTS Ready (EN / தமிழ்)"
-                else -> "Android TTS Ready (Fallback)"
-            }
-            Log.d(TAG, "JARVIS TextToSpeech initialized successfully.")
+            _ttsStatusText.value = "Voice: ${_activeVoicePreset.value.displayName}"
+            Log.d(TAG, "KALAM JARVIS TextToSpeech initialized successfully.")
 
             drainPendingQueue()
 
@@ -274,14 +380,21 @@ class JarvisVoiceManager(
         } else {
             _isTtsReady.value = isElevenLabsConfigured()
             _ttsStatusText.value = if (isElevenLabsConfigured()) {
-                "ElevenLabs Neural Voice Active"
+                "Premium Neural Voice Active"
             } else {
-                "TTS Engine Unavailable (status $status)"
+                "Voice Engine Standby"
             }
             Log.e(TAG, "TTS initialization returned status: $status")
             if (isElevenLabsConfigured()) {
                 drainPendingQueue()
             }
+        }
+    }
+
+    private fun scheduleAutoListenResumeIfActive(delayMs: Long = 480L) {
+        mainHandler.removeCallbacks(autoResumeListeningRunnable)
+        if (_isContinuousAutoListen.value && hasMicPermission()) {
+            mainHandler.postDelayed(autoResumeListeningRunnable, delayMs)
         }
     }
 
@@ -310,8 +423,7 @@ class JarvisVoiceManager(
         speechRate = (ratePercent.coerceIn(50L, 200L) / 100f)
         speechPitch = (pitchPercent.coerceIn(50L, 200L) / 100f)
         preferredLanguage = languageCode
-        tts?.setSpeechRate(speechRate)
-        tts?.setPitch(speechPitch)
+        applyEffectiveRateAndPitch()
         if (!enabled) {
             stopSpeaking()
         }
@@ -330,13 +442,18 @@ class JarvisVoiceManager(
         return nextMuted
     }
 
-    /**
-     * Speaks a completed AI response or system confirmation aloud.
-     * - If `ELEVENLABS_API_KEY` is configured in AI Studio Secrets, synthesizes natural human-like
-     *   multilingual speech (Tamil & English) via ElevenLabs `eleven_multilingual_v2` API.
-     * - Automatically falls back to Android native `TextToSpeech` if ElevenLabs is not configured
-     *   or when offline/unreachable.
-     */
+    fun setContinuousAutoListen(enabled: Boolean) {
+        _isContinuousAutoListen.value = enabled
+        if (!enabled) {
+            mainHandler.removeCallbacks(autoResumeListeningRunnable)
+            if (_isListening.value) {
+                stopListening(disableContinuous = true)
+            }
+        } else if (!_isSpeaking.value && !_isListening.value && hasMicPermission()) {
+            startListeningInternal(keepContinuousMode = true)
+        }
+    }
+
     fun speak(
         text: String,
         forceLanguage: String? = null,
@@ -349,28 +466,32 @@ class JarvisVoiceManager(
 
         if (_isMuted.value && !bypassMute) {
             Log.d(TAG, "Voice output is currently muted; skipping speech.")
+            scheduleAutoListenResumeIfActive()
             return
         }
 
-        // Stop any active speech recognition or ongoing TTS/MediaPlayer playback first
+        mainHandler.removeCallbacks(autoResumeListeningRunnable)
         stopActivePlaybackOnly()
 
         val cleanText = sanitizeForSpeech(trimmed)
-        if (cleanText.isBlank()) return
+        if (cleanText.isBlank()) {
+            scheduleAutoListenResumeIfActive()
+            return
+        }
 
         // Route 1: ElevenLabs Neural Voice Synthesis if API Key is configured
         if (isElevenLabsConfigured()) {
             activeElevenLabsJob = voiceScope.launch {
                 val success = synthesizeAndPlayWithElevenLabs(cleanText)
                 if (!success && isActive) {
-                    Log.w(TAG, "ElevenLabs synthesis failed or offline; falling back to Android native TTS.")
+                    Log.w(TAG, "ElevenLabs synthesis failed or offline; falling back to Android HD TTS.")
                     speakWithAndroidNativeTts(cleanText, forceLanguage, bypassMute)
                 }
             }
             return
         }
 
-        // Route 2: Android Native Text-to-Speech
+        // Route 2: Android Native HD Text-to-Speech
         speakWithAndroidNativeTts(cleanText, forceLanguage, bypassMute)
     }
 
@@ -383,24 +504,24 @@ class JarvisVoiceManager(
 
         try {
             withContext(Dispatchers.Main) {
-                _ttsStatusText.value = "ElevenLabs Synthesizing..."
+                _ttsStatusText.value = "Kalam Jarvis Neural Voice..."
                 _isSpeaking.value = true
-                _voiceAmplitude.value = 0.5f
+                _voiceAmplitude.value = 0.55f
             }
 
-            // ElevenLabs speed supports 0.7 to 1.2 in voice_settings
-            val elevenSpeed = speechRate.coerceIn(0.7f, 1.2f).toDouble()
+            val preset = _activeVoicePreset.value
+            val elevenSpeed = (speechRate * preset.rateMultiplier).coerceIn(0.75f, 1.20f).toDouble()
             val voiceSettingsJson = JSONObject().apply {
-                put("stability", 0.50)
-                put("similarity_boost", 0.80)
-                put("style", 0.15)
+                put("stability", 0.58)
+                put("similarity_boost", 0.86)
+                put("style", 0.22)
                 put("use_speaker_boost", true)
                 put("speed", elevenSpeed)
             }
 
             val payloadJson = JSONObject().apply {
                 put("text", cleanText.take(2500))
-                put("model_id", "eleven_multilingual_v2") // Full English + Tamil (தமிழ்) neural voice support
+                put("model_id", "eleven_multilingual_v2")
                 put("voice_settings", voiceSettingsJson)
             }
 
@@ -436,14 +557,14 @@ class JarvisVoiceManager(
                 mp.setAudioAttributes(speechAudioAttributes)
                 mp.setDataSource(audioFile.absolutePath)
                 mp.setOnPreparedListener { player ->
-                    _ttsStatusText.value = "ElevenLabs Neural Voice Active"
+                    _ttsStatusText.value = "Voice: ${_activeVoicePreset.value.displayName}"
                     _isSpeaking.value = true
-                    _voiceAmplitude.value = 0.78f
+                    _voiceAmplitude.value = 0.82f
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         try {
                             val playbackParams = player.playbackParams
-                            playbackParams.speed = speechRate.coerceIn(0.5f, 2.0f)
-                            playbackParams.pitch = speechPitch.coerceIn(0.5f, 2.0f)
+                            playbackParams.speed = (speechRate * preset.rateMultiplier).coerceIn(0.6f, 1.8f)
+                            playbackParams.pitch = (speechPitch * preset.pitchMultiplier).coerceIn(0.65f, 1.5f)
                             player.playbackParams = playbackParams
                         } catch (_: Exception) {
                         }
@@ -456,6 +577,7 @@ class JarvisVoiceManager(
                     abandonAudioFocus()
                     releaseMediaPlayer()
                     audioFile.delete()
+                    scheduleAutoListenResumeIfActive()
                 }
                 mp.setOnErrorListener { _, what, extra ->
                     Log.e(TAG, "ElevenLabs MediaPlayer error what=$what extra=$extra")
@@ -464,6 +586,7 @@ class JarvisVoiceManager(
                     abandonAudioFocus()
                     releaseMediaPlayer()
                     audioFile.delete()
+                    scheduleAutoListenResumeIfActive()
                     true
                 }
                 mp.prepareAsync()
@@ -503,41 +626,43 @@ class JarvisVoiceManager(
                     if (asciiPortion.length >= 6) {
                         asciiPortion
                     } else {
-                        onVoiceErrorCallback("Tamil voice data is not installed on this device; configure ELEVENLABS_API_KEY in Secrets for neural Tamil voice or install Tamil TTS pack.")
-                        "Kalam, I have displayed your Tamil response on the HUD screen."
+                        "Kalam, I have displayed your Tamil response on the screen."
                     }
                 } else {
                     cleanText
                 }
 
                 ensureAudibleVolumeAndFocus()
-
-                engine.setSpeechRate(speechRate)
-                engine.setPitch(speechPitch)
+                applyEffectiveRateAndPitch()
 
                 val chunks = splitIntoTtsChunks(finalSpeechText)
                 _isSpeaking.value = true
-                _voiceAmplitude.value = 0.65f
+                _voiceAmplitude.value = 0.72f
 
                 chunks.forEachIndexed { index, chunk ->
                     val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                    val utteranceId = "jarvis_tts_${UUID.randomUUID()}"
+                    val utteranceId = "jarvis_tts_${index}_${UUID.randomUUID()}"
+                    if (index == chunks.lastIndex) {
+                        lastFinalUtteranceId = utteranceId
+                    }
                     val params = Bundle().apply {
                         putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
                         putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
                     }
                     val speakRes = engine.speak(chunk, queueMode, params, utteranceId)
                     if (speakRes == TextToSpeech.ERROR) {
-                        Log.e(TAG, "TTS engine.speak returned ERROR; re-initializing engine and playing HUD confirmation tone.")
+                        Log.e(TAG, "TTS engine.speak returned ERROR; re-initializing engine.")
                         playHudToneFallback()
                         _isSpeaking.value = false
                         initializeTtsEngine()
+                        scheduleAutoListenResumeIfActive()
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Android TTS speak failed", e)
                 _isSpeaking.value = false
                 _voiceAmplitude.value = 0f
+                scheduleAutoListenResumeIfActive()
             }
         }
     }
@@ -546,6 +671,66 @@ class JarvisVoiceManager(
         val last = _lastSpokenText.value
         if (last.isNotBlank()) {
             speak(text = last, forceLanguage = null, bypassMute = true)
+        }
+    }
+
+    /**
+     * Selects the highest-quality neural/natural voice installed on the Android device for Tamil or English.
+     */
+    private fun selectBestNeuralVoice(engine: TextToSpeech, targetLocale: Locale, isTamil: Boolean) {
+        try {
+            val availableVoices = engine.voices ?: return
+            val targetLang = targetLocale.language.lowercase(Locale.ROOT)
+            val matchingVoices = availableVoices.filter { voice ->
+                voice != null &&
+                    !voice.isNetworkConnectionRequired.not() // evaluate all matching locale voices
+                    && voice.locale?.language?.lowercase(Locale.ROOT) == targetLang
+                    && !voice.features.orEmpty().contains("notInstalled")
+            }.ifEmpty {
+                availableVoices.filter { voice ->
+                    voice != null &&
+                        voice.locale?.language?.lowercase(Locale.ROOT) == targetLang &&
+                        !voice.features.orEmpty().contains("notInstalled")
+                }
+            }
+
+            if (matchingVoices.isEmpty()) return
+
+            val preset = _activeVoicePreset.value
+            val bestVoice: Voice? = matchingVoices.maxByOrNull { voice ->
+                var score = voice.quality // QUALITY_VERY_HIGH = 500, QUALITY_HIGH = 400, NORMAL = 300
+                val nameLower = voice.name.lowercase(Locale.ROOT)
+                if (nameLower.contains("network") || nameLower.contains("neural") || nameLower.contains("wavenet")) {
+                    score += 250
+                }
+                if (!isTamil) {
+                    when (preset) {
+                        JarvisVoicePreset.JARVIS_PRIME -> {
+                            if (nameLower.contains("en-gb") || nameLower.contains("rjs") || nameLower.contains("male")) score += 120
+                        }
+                        JarvisVoicePreset.KALAM_DEEP -> {
+                            if (nameLower.contains("en-us") || nameLower.contains("iom") || nameLower.contains("tpd")) score += 120
+                        }
+                        JarvisVoicePreset.TAMIL_NATURAL -> {
+                            if (nameLower.contains("en-in") || nameLower.contains("end") || nameLower.contains("ene")) score += 120
+                        }
+                        JarvisVoicePreset.EXECUTIVE_CRISP -> {
+                            if (nameLower.contains("en-in") || nameLower.contains("en-gb")) score += 100
+                        }
+                    }
+                } else {
+                    if (nameLower.contains("ta-in") || nameLower.contains("tad") || nameLower.contains("taf")) {
+                        score += 150
+                    }
+                }
+                score
+            }
+
+            if (bestVoice != null) {
+                engine.voice = bestVoice
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Best voice selection fallback", e)
         }
     }
 
@@ -563,17 +748,13 @@ class JarvisVoiceManager(
                     if (avail >= TextToSpeech.LANG_AVAILABLE) {
                         val setRes = engine.setLanguage(candidate)
                         if (setRes != TextToSpeech.LANG_MISSING_DATA && setRes != TextToSpeech.LANG_NOT_SUPPORTED) {
-                            _ttsStatusText.value = if (isElevenLabsConfigured()) {
-                                "ElevenLabs + Android TTS (தமிழ்)"
-                            } else {
-                                "Voice: தமிழ் (${candidate.toLanguageTag()})"
-                            }
+                            selectBestNeuralVoice(engine, candidate, isTamil = true)
+                            _ttsStatusText.value = "Voice: ${_activeVoicePreset.value.tamilLabel}"
                             return true
                         }
                     }
                 }
                 configureEnglishLocale(engine)
-                _ttsStatusText.value = "Voice: EN Fallback (Tamil pack missing)"
                 false
             } else {
                 configureEnglishLocale(engine)
@@ -585,23 +766,33 @@ class JarvisVoiceManager(
     }
 
     private fun configureEnglishLocale(engine: TextToSpeech): Boolean {
-        val englishCandidates = listOf(
-            Locale.forLanguageTag("en-IN"),
-            Locale.US,
-            Locale.UK,
-            Locale.ENGLISH,
-            Locale.getDefault()
-        )
+        val englishCandidates = when (_activeVoicePreset.value) {
+            JarvisVoicePreset.JARVIS_PRIME -> listOf(
+                Locale.UK,
+                Locale.forLanguageTag("en-IN"),
+                Locale.US,
+                Locale.ENGLISH
+            )
+            JarvisVoicePreset.KALAM_DEEP -> listOf(
+                Locale.US,
+                Locale.UK,
+                Locale.forLanguageTag("en-IN"),
+                Locale.ENGLISH
+            )
+            else -> listOf(
+                Locale.forLanguageTag("en-IN"),
+                Locale.UK,
+                Locale.US,
+                Locale.ENGLISH
+            )
+        }
         for (candidate in englishCandidates) {
             val avail = engine.isLanguageAvailable(candidate)
             if (avail >= TextToSpeech.LANG_AVAILABLE) {
                 val setRes = engine.setLanguage(candidate)
                 if (setRes != TextToSpeech.LANG_MISSING_DATA && setRes != TextToSpeech.LANG_NOT_SUPPORTED) {
-                    _ttsStatusText.value = if (isElevenLabsConfigured()) {
-                        "ElevenLabs Neural Voice Active"
-                    } else {
-                        "Voice: English (${candidate.toLanguageTag()})"
-                    }
+                    selectBestNeuralVoice(engine, candidate, isTamil = false)
+                    _ttsStatusText.value = "Voice: ${_activeVoicePreset.value.displayName}"
                     return true
                 }
             }
@@ -615,7 +806,7 @@ class JarvisVoiceManager(
             val currentVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
             val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             if (currentVol == 0 && maxVol > 0) {
-                val targetVol = (maxVol * 0.45f).toInt().coerceAtLeast(1)
+                val targetVol = (maxVol * 0.55f).toInt().coerceAtLeast(1)
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
             }
 
@@ -664,7 +855,7 @@ class JarvisVoiceManager(
 
     private fun sanitizeForSpeech(raw: String): String {
         return raw
-            .replace(Regex("```[\\s\\S]*?```"), "Code block displayed on HUD.")
+            .replace(Regex("```[\\s\\S]*?```"), "")
             .replace("**", "")
             .replace("*", "")
             .replace("#", "")
@@ -745,13 +936,30 @@ class JarvisVoiceManager(
         }
     }
 
+    /**
+     * Starts listening and activates Continuous Hands-Free Mode so that after Kalam speaks and
+     * Jarvis finishes speaking the response aloud, the microphone automatically stays ON.
+     */
     fun startListening(languageOverride: String? = null) {
+        _isContinuousAutoListen.value = true
+        startListeningInternal(languageOverride = languageOverride, keepContinuousMode = true)
+    }
+
+    private fun startListeningInternal(
+        languageOverride: String? = null,
+        keepContinuousMode: Boolean = true
+    ) {
+        mainHandler.removeCallbacks(autoResumeListeningRunnable)
+        if (keepContinuousMode) {
+            _isContinuousAutoListen.value = true
+        }
         mainHandler.post {
             try {
                 stopSpeaking()
 
                 if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-                    onVoiceErrorCallback("Speech recognition service is not available on this device/emulator. Use the \"Hey Jarvis\" button or chat input.")
+                    _isContinuousAutoListen.value = false
+                    onVoiceErrorCallback("Speech recognition service is not available on this device. Use the text input below.")
                     return@post
                 }
 
@@ -771,6 +979,8 @@ class JarvisVoiceManager(
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, recognizerLocale)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
                 }
 
                 _partialTranscript.value = ""
@@ -779,12 +989,15 @@ class JarvisVoiceManager(
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start speech recognizer", e)
                 _isListening.value = false
-                onVoiceErrorCallback(e.localizedMessage ?: "Unable to start microphone listening.")
             }
         }
     }
 
-    fun stopListening() {
+    fun stopListening(disableContinuous: Boolean = true) {
+        if (disableContinuous) {
+            _isContinuousAutoListen.value = false
+            mainHandler.removeCallbacks(autoResumeListeningRunnable)
+        }
         mainHandler.post {
             try {
                 speechRecognizer?.stopListening()
@@ -807,7 +1020,7 @@ class JarvisVoiceManager(
             }
 
             override fun onRmsChanged(rmsdB: Float) {
-                val normalized = ((rmsdB + 2f) / 12f).coerceIn(0.05f, 1.0f)
+                val normalized = ((rmsdB + 2f) / 12f).coerceIn(0.08f, 1.0f)
                 _voiceAmplitude.value = normalized
             }
 
@@ -821,14 +1034,23 @@ class JarvisVoiceManager(
             override fun onError(error: Int) {
                 _isListening.value = false
                 _voiceAmplitude.value = 0f
-                val message = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected. Tap the JARVIS Core to speak again."
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening timed out."
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required for voice commands."
-                    else -> "Voice sensor standby (code $error)."
+
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    _isContinuousAutoListen.value = false
+                    onVoiceErrorCallback("Microphone permission is required for voice commands.")
+                    return
                 }
-                if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    onVoiceErrorCallback(message)
+
+                // If Continuous Hands-Free Mode is active and silence/no-match occurred,
+                // keep the microphone alive automatically after a short pause!
+                if (_isContinuousAutoListen.value && !_isSpeaking.value) {
+                    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        try {
+                            speechRecognizer?.cancel()
+                        } catch (_: Exception) {
+                        }
+                    }
+                    scheduleAutoListenResumeIfActive(delayMs = 700L)
                 }
             }
 
@@ -840,6 +1062,8 @@ class JarvisVoiceManager(
                 _partialTranscript.value = ""
                 if (spokenText.isNotBlank()) {
                     processSpokenInput(spokenText)
+                } else if (_isContinuousAutoListen.value && !_isSpeaking.value) {
+                    scheduleAutoListenResumeIfActive(delayMs = 600L)
                 }
             }
 
@@ -872,6 +1096,8 @@ class JarvisVoiceManager(
     }
 
     fun shutdown() {
+        _isContinuousAutoListen.value = false
+        mainHandler.removeCallbacks(autoResumeListeningRunnable)
         activeElevenLabsJob?.cancel()
         voiceScope.cancel()
         mainHandler.post {
