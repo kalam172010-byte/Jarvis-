@@ -20,14 +20,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.SettingsSuggest
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.UserProfile
 import com.example.ui.components.GlassmorphicHudCard
@@ -68,6 +73,10 @@ import kotlin.math.roundToLong
 fun ProfileSettingsScreen(
     profile: UserProfile,
     userEmail: String?,
+    initialElevenLabsKey: String = "",
+    initialElevenLabsVoiceId: String = "JBFqnCBsd6RMkjVDRZzb",
+    isElevenLabsActive: Boolean = false,
+    onSaveElevenLabsConfig: (apiKey: String, voiceId: String) -> Unit = { _, _ -> },
     onSaveProfile: (
         ownerName: String,
         assistantName: String,
@@ -95,6 +104,10 @@ fun ProfileSettingsScreen(
     var speechRate by remember(profile.speechRate) { mutableFloatStateOf(profile.speechRate.toFloat()) }
     var speechPitch by remember(profile.speechPitch) { mutableFloatStateOf(profile.speechPitch.toFloat()) }
 
+    var elevenLabsApiKey by remember(initialElevenLabsKey) { mutableStateOf(initialElevenLabsKey) }
+    var elevenLabsVoiceId by remember(initialElevenLabsVoiceId) { mutableStateOf(initialElevenLabsVoiceId) }
+    var showElevenLabsKey by remember { mutableStateOf(false) }
+
     LaunchedEffect(profile) {
         ownerName = profile.ownerName
         assistantName = profile.assistantName
@@ -119,7 +132,7 @@ fun ProfileSettingsScreen(
             color = JarvisNeonCyan
         )
         Text(
-            text = "Customize AI Personality, Voice Synthesis, Language & Operating Mode",
+            text = "Customize AI Personality, ElevenLabs Neural Voice, Language & Operating Mode",
             style = MaterialTheme.typography.labelSmall,
             color = JarvisTextSecondary
         )
@@ -296,7 +309,101 @@ fun ProfileSettingsScreen(
             }
         }
 
-        // 3. Voice Settings & Wake-Word Configuration
+        // 3. ElevenLabs Neural Voice API Configuration (Device Local + Secrets Panel Support)
+        GlassmorphicHudCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorderColor = if (isElevenLabsActive || elevenLabsApiKey.isNotBlank()) JarvisEmeraldOnline else JarvisAmberGold
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = null,
+                        tint = JarvisNeonCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "ELEVENLABS NEURAL VOICE API",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = JarvisNeonCyan
+                    )
+                }
+                Text(
+                    text = if (isElevenLabsActive || elevenLabsApiKey.isNotBlank()) "ELEVENLABS ACTIVE" else "ANDROID TTS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isElevenLabsActive || elevenLabsApiKey.isNotBlank()) JarvisEmeraldOnline else JarvisAmberGold,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Set ELEVENLABS_API_KEY in AI Studio Secrets or enter your ElevenLabs API key below to enable ultra-realistic multilingual (English & தமிழ்) neural speech.",
+                style = MaterialTheme.typography.bodySmall,
+                color = JarvisTextSecondary
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = elevenLabsApiKey,
+                onValueChange = {
+                    elevenLabsApiKey = it
+                    onSaveElevenLabsConfig(it, elevenLabsVoiceId)
+                },
+                label = { Text("ElevenLabs API Key (xi-api-key)") },
+                placeholder = { Text("Paste sk_... key here or in AI Studio Secrets") },
+                singleLine = true,
+                visualTransformation = if (showElevenLabsKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showElevenLabsKey = !showElevenLabsKey }) {
+                        Icon(
+                            imageVector = if (showElevenLabsKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = "Toggle API Key Visibility",
+                            tint = JarvisNeonCyan
+                        )
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = JarvisNeonCyan,
+                    unfocusedBorderColor = JarvisGlassBorder,
+                    focusedTextColor = JarvisTextPrimary,
+                    unfocusedTextColor = JarvisTextPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_elevenlabs_api_key_input")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = elevenLabsVoiceId,
+                onValueChange = {
+                    elevenLabsVoiceId = it
+                    onSaveElevenLabsConfig(elevenLabsApiKey, it)
+                },
+                label = { Text("ElevenLabs Voice ID (Default: George JARVIS)") },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = JarvisNeonCyan,
+                    unfocusedBorderColor = JarvisGlassBorder,
+                    focusedTextColor = JarvisTextPrimary,
+                    unfocusedTextColor = JarvisTextPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_elevenlabs_voice_id_input")
+            )
+        }
+
+        // 4. Voice Settings & Wake-Word Configuration
         GlassmorphicHudCard(
             modifier = Modifier.fillMaxWidth(),
             accentBorderColor = JarvisNeonCyan
@@ -437,6 +544,7 @@ fun ProfileSettingsScreen(
         // Save & Sign Out Buttons
         Button(
             onClick = {
+                onSaveElevenLabsConfig(elevenLabsApiKey, elevenLabsVoiceId)
                 onSaveProfile(
                     ownerName,
                     assistantName,

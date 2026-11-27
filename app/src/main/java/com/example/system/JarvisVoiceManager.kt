@@ -122,16 +122,37 @@ class JarvisVoiceManager(
             .build()
     }
 
+    private val voicePrefs by lazy {
+        appContext.getSharedPreferences("jarvis_elevenlabs_prefs", Context.MODE_PRIVATE)
+    }
+
     init {
         initializeTtsEngine()
     }
 
-    fun isElevenLabsConfigured(): Boolean {
-        val key = try {
-            BuildConfig.ELEVENLABS_API_KEY.trim()
-        } catch (_: Exception) {
-            ""
+    fun saveCustomElevenLabsCredentials(apiKey: String, voiceId: String) {
+        voicePrefs.edit()
+            .putString("custom_elevenlabs_api_key", apiKey.trim())
+            .putString("custom_elevenlabs_voice_id", voiceId.trim().ifBlank { DEFAULT_JARVIS_VOICE_ID })
+            .apply()
+        _ttsStatusText.value = if (isElevenLabsConfigured()) {
+            "ElevenLabs Neural Voice Active (EN / தமிழ்)"
+        } else {
+            "Android TTS Ready (EN / தமிழ்)"
         }
+    }
+
+    fun getCustomElevenLabsApiKey(): String {
+        return voicePrefs.getString("custom_elevenlabs_api_key", "")?.trim().orEmpty()
+    }
+
+    fun getCustomElevenLabsVoiceId(): String {
+        return voicePrefs.getString("custom_elevenlabs_voice_id", "")?.trim().orEmpty()
+            .ifBlank { getConfiguredElevenLabsVoiceId() }
+    }
+
+    fun isElevenLabsConfigured(): Boolean {
+        val key = getConfiguredElevenLabsKey()
         return key.isNotBlank() &&
             key != "YOUR_ELEVENLABS_API_KEY" &&
             key != "MY_ELEVENLABS_API_KEY" &&
@@ -139,6 +160,14 @@ class JarvisVoiceManager(
     }
 
     private fun getConfiguredElevenLabsKey(): String {
+        val customKey = try {
+            voicePrefs.getString("custom_elevenlabs_api_key", "")?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        if (customKey.isNotBlank() && !customKey.startsWith("YOUR_")) {
+            return customKey
+        }
         return try {
             BuildConfig.ELEVENLABS_API_KEY.trim()
         } catch (_: Exception) {
@@ -147,6 +176,14 @@ class JarvisVoiceManager(
     }
 
     private fun getConfiguredElevenLabsVoiceId(): String {
+        val customVoice = try {
+            voicePrefs.getString("custom_elevenlabs_voice_id", "")?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        if (customVoice.isNotBlank() && !customVoice.startsWith("YOUR_")) {
+            return customVoice
+        }
         val raw = try {
             BuildConfig.ELEVENLABS_VOICE_ID.trim()
         } catch (_: Exception) {

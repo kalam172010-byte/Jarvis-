@@ -170,14 +170,11 @@ fun DashboardHudScreen(
                 painter = painterResource(id = R.drawable.img_hud_banner_1795619045726),
                 contentDescription = "JARVIS Command Center HUD",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(145.dp)
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(145.dp)
+                    .matchParentSize()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
@@ -199,7 +196,11 @@ fun DashboardHudScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
                         Text(
                             text = "HELLO ${profile.ownerName.uppercase(Locale.ROOT)}",
                             style = MaterialTheme.typography.headlineLarge,
@@ -207,9 +208,11 @@ fun DashboardHudScreen(
                             modifier = Modifier.testTag("welcome_kalam_text")
                         )
                         Text(
-                            text = "${profile.assistantName} PERSONAL NEURAL SYSTEM • $ttsStatusText",
+                            text = "${profile.assistantName} NEURAL SYSTEM • $ttsStatusText",
                             style = MaterialTheme.typography.labelSmall,
-                            color = JarvisTextSecondary
+                            color = JarvisTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -398,7 +401,7 @@ fun DashboardHudScreen(
                             shape = RoundedCornerShape(14.dp)
                         )
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -406,6 +409,7 @@ fun DashboardHudScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -428,114 +432,30 @@ fun DashboardHudScreen(
                                     else -> "J.A.R.V.I.S. VOICE READY"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSpeaking) JarvisNeonCyan else JarvisArcBlue
+                                color = if (isSpeaking) JarvisNeonCyan else JarvisArcBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        // Voice Controls Bar: Speaker Replay, Mute/Unmute, Stop, Speed/Pitch Tuner
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        // Voice Speed & Pitch Quick Tuner Toggle
+                        IconButton(
+                            onClick = { showVoiceTuner = !showVoiceTuner },
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (showVoiceTuner) JarvisArcBlue.copy(alpha = 0.3f)
+                                    else JarvisGlassSurface
+                                )
+                                .testTag("toggle_voice_tuner_button")
                         ) {
-                            // 1. Speaker Button to Replay Responses
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(JarvisNeonCyan.copy(alpha = 0.18f))
-                                    .border(1.dp, JarvisNeonCyan, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        onReplayResponse(latestJarvisReply, latestReplyLang)
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                                    .testTag("replay_speech_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Replay,
-                                    contentDescription = "Replay voice response",
-                                    tint = JarvisNeonCyan,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "SPEAK",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = JarvisNeonCyan,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-
-                            // 2. Mute / Unmute Toggle Control
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (isMuted) JarvisCrimsonAlert.copy(alpha = 0.22f)
-                                        else JarvisEmeraldOnline.copy(alpha = 0.16f)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { onToggleMute() }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                                    .testTag("mute_unmute_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = if (isMuted) "Unmute JARVIS voice" else "Mute JARVIS voice",
-                                    tint = if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (isMuted) "UNMUTE" else "MUTE",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-
-                            // 3. Stop active speech button when speaking
-                            if (isSpeaking) {
-                                IconButton(
-                                    onClick = onStopSpeaking,
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(JarvisCrimsonAlert.copy(alpha = 0.25f))
-                                        .testTag("stop_speaking_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Stop,
-                                        contentDescription = "Stop speaking",
-                                        tint = JarvisCrimsonAlert,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            // 4. Voice Speed & Pitch Quick Tuner Toggle
-                            IconButton(
-                                onClick = { showVoiceTuner = !showVoiceTuner },
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (showVoiceTuner) JarvisArcBlue.copy(alpha = 0.3f)
-                                        else JarvisGlassSurface
-                                    )
-                                    .testTag("toggle_voice_tuner_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = "Voice Speed and Pitch Settings",
-                                    tint = JarvisArcBlue,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Voice Speed and Pitch Settings",
+                                tint = JarvisArcBlue,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
 
@@ -547,6 +467,110 @@ fun DashboardHudScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("jarvis_latest_response_text")
                     )
+
+                    // Voice Controls Bar: Speaker Replay, Mute/Unmute, Stop
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // 1. Speaker Button to Replay Responses
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(JarvisNeonCyan.copy(alpha = 0.18f))
+                                .border(1.dp, JarvisNeonCyan, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onReplayResponse(latestJarvisReply, latestReplyLang)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .testTag("replay_speech_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Replay,
+                                contentDescription = "Replay voice response",
+                                tint = JarvisNeonCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "SPEAK",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = JarvisNeonCyan,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+
+                        // 2. Mute / Unmute Toggle Control
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isMuted) JarvisCrimsonAlert.copy(alpha = 0.22f)
+                                    else JarvisEmeraldOnline.copy(alpha = 0.16f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onToggleMute() }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .testTag("mute_unmute_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (isMuted) "Unmute JARVIS voice" else "Mute JARVIS voice",
+                                tint = if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isMuted) "UNMUTE" else "MUTE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isMuted) JarvisCrimsonAlert else JarvisEmeraldOnline,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+
+                        // 3. Stop active speech button when speaking
+                        if (isSpeaking) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(JarvisCrimsonAlert.copy(alpha = 0.25f))
+                                    .border(1.dp, JarvisCrimsonAlert, RoundedCornerShape(10.dp))
+                                    .clickable { onStopSpeaking() }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    .testTag("stop_speaking_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Stop,
+                                    contentDescription = "Stop speaking",
+                                    tint = JarvisCrimsonAlert,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "STOP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = JarvisCrimsonAlert,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
 
                     // Collapsible inline Voice Speed & Pitch Tuner right on the HUD
                     AnimatedVisibility(visible = showVoiceTuner) {

@@ -679,6 +679,12 @@ fun JarvisAuthenticatedApp(
                         ProfileSettingsScreen(
                             profile = currentProfile,
                             userEmail = userEmail,
+                            initialElevenLabsKey = voiceManager.getCustomElevenLabsApiKey(),
+                            initialElevenLabsVoiceId = voiceManager.getCustomElevenLabsVoiceId(),
+                            isElevenLabsActive = voiceManager.isElevenLabsConfigured(),
+                            onSaveElevenLabsConfig = { apiKey, voiceId ->
+                                voiceManager.saveCustomElevenLabsCredentials(apiKey, voiceId)
+                            },
                             onSaveProfile = { owner, assistant, lang, mode, voice, wake, rate, pitch ->
                                 viewModel.updateProfileSettings(
                                     ownerName = owner,
